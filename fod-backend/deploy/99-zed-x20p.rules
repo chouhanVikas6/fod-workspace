@@ -1,0 +1,11 @@
+# udev rules for u-blox ZED-X20P RTK Base Station on Ubuntu
+# Install:
+#   sudo cp 99-zed-x20p.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG dialout $USER
+
+# FTDI FT230X / FT231X onboard USB-C bridge (VID 0403, PID 6015)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6015", MODE="0666", GROUP="dialout", SYMLINK+="rtk_base", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Native u-blox USB interface (VID 1546)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", MODE="0666", GROUP="dialout", SYMLINK+="rtk_base_ubx", ENV{ID_MM_DEVICE_IGNORE}="1"

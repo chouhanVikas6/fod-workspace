@@ -41,3 +41,7 @@ pub mod replication {
 pub mod user {
     tonic::include_proto!("zoid.user");
 }
+
+pub mod rtk {
+    tonic::include_proto!("zoid.rtk");
+}
