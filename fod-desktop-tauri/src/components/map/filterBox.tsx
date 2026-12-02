@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { set_selectedQueue } from "@/store/slices/mapReducer-slice";
 import { useSelector, useDispatch } from "react-redux";
 import Selected from "@/assets/images/svg/map/selected.svg";
@@ -14,11 +14,11 @@ function Tickbox({ color = "bg-[#FF8360]" }) {
 }
 
 const FILTER_OPTIONS = [
-  { key: "ACCEPTED", label: "Accepted FOD", boxColor: "bg-red-500", textColor: "text-red-500" },
-  { key: "CLEARED", label: "Cleared FOD", boxColor: "bg-green-500", textColor: "text-green-500" },
-  { key: "REJECTED", label: "Rejected FOD", boxColor: "bg-gray-500", textColor: "text-gray-500 dark:text-slate-300" },
-  { key: "NEW", label: "New FOD", boxColor: "bg-yellow-500", textColor: "text-yellow-500" },
-  { key: "MISSED", label: "Missed FOD", boxColor: "bg-orange-500", textColor: "text-orange-500" },
+  { key: "ACCEPTED", label: "Accepted Alerts", boxColor: "bg-[#00B957]", textColor: "text-[#00B957]" },
+  { key: "CLEARED", label: "Cleared Alerts", boxColor: "bg-[#4C9FE8]", textColor: "text-[#4C9FE8]" },
+  { key: "REJECTED", label: "Rejected Alerts", boxColor: "bg-[#D51F32]", textColor: "text-[#D51F32]" },
+  { key: "NEW", label: "New Alerts", boxColor: "bg-yellow-500", textColor: "text-yellow-500" },
+  { key: "MISSED", label: "Missed Alerts", boxColor: "bg-orange-500", textColor: "text-orange-500" },
 ];
 
 export default function FilterBox() {

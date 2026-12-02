@@ -5,6 +5,7 @@ import { RootState } from "@/store";
 import FodPanel from "@/components/fodPanel/fodPanel";
 import { useWaypointProgress } from "@/hooks/useWaypointProgress";
 import { formatWaypointDistance } from "@/utils/waypointProgress";
+import { Auth, getUserDisplayName } from "@/utils/auth";
 
 type MobileTab = "fod" | "mission" | "alerts";
 
@@ -25,6 +26,12 @@ const HomeDashboard = () => {
     (state: RootState) => state.MissionState?.operationalAlerts || []
   );
   const missionLabel = missionDisplayId ? `#${missionDisplayId}` : missionNumber || "—";
+  const currentUser = Auth.getCurrentUser();
+  const currentUsername =
+    currentUser?.userName ||
+    currentUser?.username ||
+    getUserDisplayName(currentUser) ||
+    "Operator";
 
   // Nearest waypoint progress based on live vehicle location
   const waypointStatus = useWaypointProgress();
@@ -68,7 +75,7 @@ const HomeDashboard = () => {
     value: string | number;
     color?: string;
   }) => (
-    <div className={`min-w-0 rounded-md p-3 ${cardBg}`}>
+    <div className={`min-w-0 rounded-md p-3.5 ${cardBg}`}>
       <p className={`text-xs truncate ${secondaryText}`}>{label}</p>
       <p
         className={`mt-1 text-xl font-semibold tabular-nums ${
@@ -180,53 +187,53 @@ const HomeDashboard = () => {
             className={`hidden min-[1400px]:block shrink-0 border-b px-4 py-3 ${headerBg} ${borderColor}`}
           >
             <h2 className="text-sm font-semibold">MISSION CONTROL</h2>
-            <p className={`mt-0.5 text-xs ${secondaryText}`}>
-              Mission overview
-            </p>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-4 p-3">
-            {/* Active mission */}
-            <div>
-              <p className={`text-xs ${secondaryText}`}>Active Mission</p>
-              <p className="mt-1 text-lg font-semibold" title={missionNumber ? `ID: ${missionNumber}` : undefined}>
-                {missionLabel}
-              </p>
+          <div className="flex-1 overflow-y-auto space-y-5 p-4">
+            {/* Active mission & Total Alerts Detected */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className={`text-xs ${secondaryText}`}>Active Mission</p>
+                <p className="text-base font-semibold leading-none" title={missionNumber ? `ID: ${missionNumber}` : undefined}>
+                  {missionLabel}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <p className={`text-xs ${secondaryText}`}>Total Alerts Detected</p>
+                <p className="text-base font-semibold leading-none text-[#E5A12B] tabular-nums">
+                  {fodDetected}
+                </p>
+              </div>
             </div>
 
-            {/* FOD statistics */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 min-[1400px]:grid-cols-2 gap-2">
+            {/* Alert statistics (4 boxes) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 min-[1400px]:grid-cols-2 gap-3">
               <Stat
-                label="FOD Detected"
-                value={fodDetected}
-                color="text-[#E5A12B]"
-              />
-              <Stat
-                label="FOD Left"
+                label="Unchecked Alerts"
                 value={fodLeft}
                 color="text-[#4C9FE8]"
               />
               <Stat
-                label="FOD Accepted"
+                label="Accepted Alerts"
                 value={fodFound}
                 color="text-[#00B957]"
               />
               <Stat
-                label="False FODs"
+                label="Rejected Alerts"
                 value={fodRejected}
                 color="text-[#D51F32]"
               />
               <Stat
-                label="FOD Cleared"
+                label="Cleared Alerts"
                 value={fodCleared}
                 color="text-[#00B957]"
               />
-              <Stat label="Alerts" value="—" color="text-[#E5A12B]" />
             </div>
 
             {/* Mission progress */}
-            <div className={`border-t pt-3 ${borderColor}`}>
-              <h3 className="mb-3 text-xs font-semibold">MISSION PROGRESS</h3>
+            <div className={`border-t pt-4 ${borderColor}`}>
+              <h3 className="mb-3.5 text-xs font-semibold">MISSION PROGRESS</h3>
 
               <div className="flex items-center justify-between text-xs">
                 <span className={secondaryText}>Waypoints completed</span>
@@ -247,7 +254,7 @@ const HomeDashboard = () => {
               </div>
 
               <div
-                className={`mt-2 h-2 overflow-hidden rounded-full ${
+                className={`mt-3 h-2 overflow-hidden rounded-full ${
                   isDark ? "bg-[#454B53]" : "bg-[#E5E7EB]"
                 }`}
               >
@@ -258,37 +265,25 @@ const HomeDashboard = () => {
               </div>
 
               {waypointStatus.currentWaypoint != null && (
-                <div className={`mt-1.5 flex items-center justify-between text-[11px] ${secondaryText}`}>
+                <div className={`mt-3 flex items-center justify-between text-[11px] ${secondaryText}`}>
                   <span>Nearest: WP #{waypointStatus.currentWaypoint}</span>
                   {waypointDistanceLabel && (
                     <span className="font-mono tabular-nums">{waypointDistanceLabel}</span>
                   )}
                 </div>
               )}
-            </div>
 
-            {/* Quick stats */}
-            <div className={`border-t pt-3 ${borderColor}`}>
-              <h3 className="mb-3 text-xs font-semibold">QUICK STATS</h3>
-
-              <div className="space-y-2.5 text-xs">
-                <div className="flex justify-between">
-                  <span className={secondaryText}>Mission duration</span>
-                  <span>—</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className={secondaryText}>Active alerts</span>
-                  <span>—</span>
-                </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
+                <span className={secondaryText}>Mission duration</span>
+                <span className="font-mono font-medium">—</span>
               </div>
             </div>
 
             {/* Connected devices */}
-            <div className={`border-t pt-3 ${borderColor}`}>
-              <h3 className="mb-3 text-xs font-semibold">CONNECTED DEVICES</h3>
+            <div className={`border-t pt-4 ${borderColor}`}>
+              <h3 className="mb-3.5 text-xs font-semibold">CONNECTED DEVICES</h3>
 
-              <div className="space-y-2.5 text-xs">
+              <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className={secondaryText}>CAR</span>
                   <span className={secondaryText}>Not connected</span>
@@ -298,21 +293,6 @@ const HomeDashboard = () => {
                   <span className={secondaryText}>Camera</span>
                   <span className={secondaryText}>Not connected</span>
                 </div>
-              </div>
-            </div>
-
-            {/* Camera focus */}
-            <div className={`border-t pt-3 ${borderColor}`}>
-              <h3 className="mb-2 text-xs font-semibold">CAMERA FOCUS</h3>
-
-              <div
-                className={`flex h-28 items-center justify-center rounded-md text-xs ${
-                  isDark
-                    ? "bg-[#22262B] text-[#A8B0BA]"
-                    : "bg-[#F2F3F5] text-[#737B85]"
-                }`}
-              >
-                Camera preview placeholder
               </div>
             </div>
           </div>
@@ -327,7 +307,7 @@ const HomeDashboard = () => {
           <div
             className={`hidden min-[1400px]:block shrink-0 border-b px-4 py-3 ${headerBg} ${borderColor}`}
           >
-            <h2 className="text-sm font-semibold">FOD OVERVIEW</h2>
+            <h2 className="text-sm font-semibold">ALERTS OVERVIEW</h2>
           </div>
 
           {/* Existing FOD panel */}
@@ -346,9 +326,6 @@ const HomeDashboard = () => {
             className={`hidden min-[1400px]:block shrink-0 border-b px-4 py-3 ${headerBg} ${borderColor}`}
           >
             <h2 className="text-sm font-semibold">OPERATIONAL ALERTS</h2>
-            <p className={`mt-0.5 text-xs ${secondaryText}`}>
-              Recent mission notifications
-            </p>
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-3 p-3">
@@ -369,12 +346,12 @@ const HomeDashboard = () => {
                 const st = String(alert.status || "NEW").toUpperCase();
                 const style =
                   st === "ACCEPTED"
-                    ? { border: "border-[#00B957]", text: "text-[#00B957]", title: "FOD CONFIRMED" }
+                    ? { border: "border-[#00B957]", text: "text-[#00B957]", title: "ALERT CONFIRMED" }
                     : st === "REJECTED"
-                    ? { border: "border-[#D51F32]", text: "text-[#D51F32]", title: "FOD REJECTED" }
+                    ? { border: "border-[#D51F32]", text: "text-[#D51F32]", title: "ALERT REJECTED" }
                     : st === "CLEARED"
-                    ? { border: "border-[#4C9FE8]", text: "text-[#4C9FE8]", title: "FOD CLEARED" }
-                    : { border: "border-[#E5A12B]", text: "text-[#E5A12B]", title: "FOD STATUS UPDATED" };
+                    ? { border: "border-[#4C9FE8]", text: "text-[#4C9FE8]", title: "ALERT CLEARED" }
+                    : { border: "border-[#E5A12B]", text: "text-[#E5A12B]", title: "ALERT STATUS UPDATED" };
                 const timeStr = alert.timestampMs
                   ? new Date(alert.timestampMs).toLocaleTimeString([], {
                       hour: "2-digit",
@@ -399,11 +376,11 @@ const HomeDashboard = () => {
                       )}
                     </div>
                     <p className={`mt-1 text-xs ${primaryText}`}>
-                      FOD #{alert.groupId} marked as{" "}
+                      Alert Id #{alert.groupId} marked as{" "}
                       <span className="font-semibold">{st}</span>
                     </p>
                     <p className={`mt-1.5 text-[10px] ${secondaryText}`}>
-                      By {alert.updatedBy || "Operator"}
+                      By {alert.updatedBy && alert.updatedBy !== "Operator" ? alert.updatedBy : currentUsername}
                     </p>
                   </div>
                 );

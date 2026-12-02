@@ -114,7 +114,7 @@ const MissionCard = ({ missionData, active, setMission, selectedMission, index, 
 
                 <div className="flex items-center gap-5 mt-2">
                     <div>
-                        <div className="text-[10px] font-medium text-slate-500 dark:text-[#8C939C]">FOD</div>
+                        <div className="text-[10px] font-medium text-slate-500 dark:text-[#8C939C]">Alerts</div>
                         <div className="text-sm font-bold text-slate-900 dark:text-white font-mono mt-0.5">
                             {String(total ?? 0).padStart(2, '0')}
                         </div>

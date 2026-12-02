@@ -74,7 +74,7 @@ const SideBarImgs: React.FC<SideBarImgsProps> = ({
         </button>
 
         <span className="text-xs font-semibold tracking-wide text-slate-500 dark:text-[#A8B0BA]">
-          FOD Capture
+          Alert Capture
         </span>
       </div>
 

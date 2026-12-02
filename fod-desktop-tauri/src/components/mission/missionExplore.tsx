@@ -340,9 +340,9 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
             label: 'Passes',
             value: selectedMission?.pass != null ? selectedMission.pass : '—',
         },
-        { label: 'FODs Detected', value: selectedMission?.total ?? 0 },
+        { label: 'Alerts Detected', value: selectedMission?.total ?? 0 },
         { label: 'Accepted', value: selectedMission?.accepted ?? 0 },
-        { label: 'False FODs', value: selectedMission?.rejected ?? 0 },
+        { label: 'False Alerts', value: selectedMission?.rejected ?? 0 },
         { label: 'Cleared', value: selectedMission?.cleared ?? 0 },
     ];
 
@@ -478,7 +478,7 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                 ))}
             </div>
 
-            {/* Body: Left Map + Right Detected FODs List */}
+            {/* Body: Left Map + Right Detected Alerts List */}
             <div className="flex gap-2.5 xl:gap-3 flex-1 min-h-0">
 
                 {/* Left Section: Map */}
@@ -490,7 +490,7 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                             </span>
                             {selectedFod && (
                                 <span className="px-2 xl:px-2.5 py-0.5 rounded-full text-[10px] xl:text-xs font-semibold bg-[#4C9FE8]/15 text-[#4C9FE8] border border-[#4C9FE8]/40 whitespace-nowrap">
-                                    FOD #{selectedKey} Selected
+                                    Alert Id #{selectedKey} Selected
                                 </span>
                             )}
                         </div>
@@ -516,14 +516,14 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                     </div>
                 </div>
 
-                {/* Right Section: Detected FODs List (~3.5 cards visible on smaller screens, full size on xl+) */}
+                {/* Right Section: Detected Alerts List (~3.5 cards visible on smaller screens, full size on xl+) */}
                 <div className="relative z-10 flex-[1.55] xl:flex-[1.4] min-w-[240px] max-w-[440px] flex flex-col bg-white dark:bg-[#292D33] border border-slate-200 dark:border-[#373C43] rounded-lg overflow-hidden shadow-xs dark:shadow-none">
 
                     {/* Right Header */}
                     <div className="flex items-center justify-between gap-2 px-3 xl:px-3.5 py-1.5 xl:py-2.5 border-b border-slate-200 dark:border-[#373C43] shrink-0">
                         <div className="flex items-center gap-2 min-w-0">
                             <span className="text-[11px] xl:text-xs font-bold tracking-wider uppercase text-slate-600 dark:text-[#8C939C] whitespace-nowrap">
-                                Detected FODs
+                                Detected Alerts
                             </span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] xl:text-[11px] font-bold bg-slate-100 dark:bg-[#22262B] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#373C43]">
                                 {uniqueFodList.length}
@@ -602,7 +602,7 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                                                             : 'text-slate-900 dark:text-white'
                                                     }`}
                                                 >
-                                                    FOD #{itemKey}
+                                                    Alert Id #{itemKey}
                                                 </span>
 
                                                 {fod.groupStatus && (
@@ -617,7 +617,7 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                                             {/* Row 2: FOD Class + Size pill inline */}
                                             <div className="flex items-center gap-1.5 min-w-0">
                                                 <span className="text-[11px] xl:text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
-                                                    {fod.class || 'Unclassified FOD'}
+                                                    {fod.class || 'Unclassified Alert'}
                                                 </span>
 
                                                 {formattedSize && (
@@ -686,7 +686,7 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                                 </>
                             ) : (
                                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                                    No FODs recorded for this mission
+                                    No alerts recorded for this mission
                                 </span>
                             )}
                         </div>

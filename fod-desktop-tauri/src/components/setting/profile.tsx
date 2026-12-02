@@ -344,7 +344,7 @@ export default function Profile() {
                 isDark ? 'text-[#9EA4B0]' : 'text-slate-500'
               }`}
             >
-              FODs confirmed
+              Alerts confirmed
             </span>
             <span className="text-xl font-bold text-[#00B957]">
               512

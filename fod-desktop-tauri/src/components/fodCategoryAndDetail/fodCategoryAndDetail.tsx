@@ -1,9 +1,9 @@
-
+﻿
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { RxCross1 } from "react-icons/rx";
 import { HiOutlineCheck } from "react-icons/hi";
-import { FiThumbsUp } from "react-icons/fi";
+import { GiCardPickup } from "react-icons/gi";
 import FodListcard from "./fodListCard";
 import FodDetail from "./fodDetail";
 import {
@@ -66,12 +66,12 @@ const FodCategoryAndDetail = () => {
 
   const selectedListTitle = () => {
     if (selectedList === "ACCEPTED")
-      return `Accepted FODs (${padZero(listLength.ACCEPTED)})`;
+      return `Accepted Alerts (${padZero(listLength.ACCEPTED)})`;
     if (selectedList === "REJECTED")
-      return `Rejected FODs (${padZero(listLength.REJECTED)})`;
+      return `Rejected Alerts (${padZero(listLength.REJECTED)})`;
     if (selectedList === "CLEARED")
-      return `Cleared FODs (${padZero(listLength.CLEARED)})`;
-    return "FOD List";
+      return `Cleared Alerts (${padZero(listLength.CLEARED)})`;
+    return "Alert List";
   };
 
   const currentItems = useMemo(() => {
@@ -194,75 +194,61 @@ const FodCategoryAndDetail = () => {
       {/* Floating vertical pill counter */}
       <div className="h-full flex items-center pr-2">
         <div className="w-[48px] py-4 rounded-2xl bg-white dark:bg-[#181D25] border border-slate-200 dark:border-[#2B3542] shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:shadow-2xl flex flex-col items-center gap-3.5 pointer-events-auto select-none cursor-grab active:cursor-grabbing touch-pan-y transition-colors">
-          {/* Cleared FODs */}
-          <button
-            type="button"
-            title="Cleared FODs"
-            className={`w-full flex flex-col items-center justify-center gap-0.5 py-1 transition-all ${
-              selectedList === "CLEARED"
-                ? "text-[#4C9FE8] scale-105"
-                : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setList("CLEARED");
-              dispatch(setSideBarVisibility(true));
-              dispatch(close_SideBarFodDetail());
-            }}
-          >
-            <FiThumbsUp className="w-4 h-4 stroke-[2.5]  text-[#4C9FE8]" />
-            <span className="text-[11px] font-mono font-bold">
-              {padZero(listLength.CLEARED)}
-            </span>
-          </button>
-
-          <div className="w-5 h-px bg-slate-200 dark:bg-[#2B3542]" />
-
-          {/* Accepted */}
-          <button
-            type="button"
-            title="Accepted FODs"
-            className={`w-full flex flex-col items-center justify-center gap-0.5 py-1 transition-all ${
-              selectedList === "ACCEPTED"
-                ? "text-[#00B957] scale-105"
-                : "text-slate-500 dark:text-slate-400 hover:text-[#00B957]"
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setList("ACCEPTED");
-              dispatch(setSideBarVisibility(true));
-              dispatch(close_SideBarFodDetail());
-            }}
-          >
-            <HiOutlineCheck className="w-4 h-4 stroke-[2.5] text-[#00B957]" />
-            <span className="text-[11px] font-mono font-bold text-[#00B957]">
-              {padZero(listLength.ACCEPTED)}
-            </span>
-          </button>
-
-          <div className="w-5 h-px bg-slate-200 dark:bg-[#2B3542]" />
-
-          {/* Rejected */}
-          <button
-            type="button"
-            title="Rejected FODs"
-            className={`w-full flex flex-col items-center justify-center gap-0.5 py-1 transition-all ${
-              selectedList === "REJECTED"
-                ? "text-[#D51F32] scale-105"
-                : "text-slate-500 dark:text-slate-400 hover:text-[#D51F32]"
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setList("REJECTED");
-              dispatch(setSideBarVisibility(true));
-              dispatch(close_SideBarFodDetail());
-            }}
-          >
-            <RxCross1 className="w-3.5 h-3.5 stroke-[1.5] text-[#D51F32]" />
-            <span className="text-[11px] font-mono font-bold text-[#D51F32]">
-              {padZero(listLength.REJECTED)}
-            </span>
-          </button>
+          {[
+            {
+              key: "ACCEPTED",
+              title: "Accepted Alerts",
+              count: listLength.ACCEPTED,
+              activeClass: "text-[#00B957] scale-105",
+              hoverClass: "hover:text-[#00B957]",
+              textColor: "text-[#00B957]",
+              icon: <HiOutlineCheck className="w-4 h-4 stroke-[2.5] text-[#00B957]" />,
+            },
+            {
+              key: "REJECTED",
+              title: "Rejected Alerts",
+              count: listLength.REJECTED,
+              activeClass: "text-[#D51F32] scale-105",
+              hoverClass: "hover:text-[#D51F32]",
+              textColor: "text-[#D51F32]",
+              icon: <RxCross1 className="w-3.5 h-3.5 stroke-[1.5] text-[#D51F32]" />,
+            },
+            {
+              key: "CLEARED",
+              title: "Cleared Alerts",
+              count: listLength.CLEARED,
+              activeClass: "text-[#4C9FE8] scale-105",
+              hoverClass: "hover:text-[#4C9FE8]",
+              textColor: "text-[#4C9FE8]",
+              icon: <GiCardPickup className="w-4 h-4 text-[#4C9FE8]" />,
+            },
+          ].map((item, idx) => (
+            <React.Fragment key={item.key}>
+              {idx > 0 && (
+                <div className="w-5 h-px bg-slate-200 dark:bg-[#2B3542]" />
+              )}
+              <button
+                type="button"
+                title={item.title}
+                className={`w-full flex flex-col items-center justify-center gap-0.5 py-1 transition-all ${
+                  selectedList === item.key
+                    ? item.activeClass
+                    : `text-slate-500 dark:text-slate-400 ${item.hoverClass}`
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setList(item.key);
+                  dispatch(setSideBarVisibility(true));
+                  dispatch(close_SideBarFodDetail());
+                }}
+              >
+                {item.icon}
+                <span className={`text-[11px] font-mono font-bold ${item.textColor}`}>
+                  {padZero(item.count)}
+                </span>
+              </button>
+            </React.Fragment>
+          ))}
         </div>
       </div>
 
@@ -295,7 +281,7 @@ const FodCategoryAndDetail = () => {
             >
               {currentItems.length === 0 ? (
                 <div className="h-40 flex items-center justify-center text-slate-500 dark:text-slate-500 text-xs font-medium">
-                  No FODs in this category
+                  No alerts in this category
                 </div>
               ) : (
                 currentItems

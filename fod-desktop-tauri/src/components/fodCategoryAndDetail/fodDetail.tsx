@@ -77,27 +77,23 @@ const FodDetail = () => {
       {/* Header */}
       <div className="w-full flex justify-between items-center text-base sm:text-xl shrink-0 text-slate-900 dark:text-white">
         <div className="flex items-center gap-2 min-w-0">
-          {!isFodFinalReviewOpen && (
-            <button
-              type="button"
-              onClick={() => dispatch(close_SideBarFodDetail())}
-              aria-label="Back to list"
-              className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] hover:border-[#017ED7]/40 text-slate-700 dark:text-[#D9DDE2] hover:text-[#017ED7] dark:hover:text-[#38BDF8] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            >
-              <MdKeyboardArrowLeft className="text-lg" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              isFodFinalReviewOpen
+                ? dispatch(setFodFinalReview(false) as any)
+                : dispatch(close_SideBarFodDetail())
+            }
+            aria-label={isFodFinalReviewOpen ? "Back" : "Back to list"}
+            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] hover:border-[#017ED7]/40 text-slate-700 dark:text-[#D9DDE2] hover:text-[#017ED7] dark:hover:text-[#38BDF8] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <MdKeyboardArrowLeft className="text-lg" />
+          </button>
 
           <div className="font-bold truncate">
             {Fod_FodId(fod)}
           </div>
         </div>
-
-        {`${origin}` === "backend" ? (
-          <div className="w-12 sm:w-[70px] h-6 sm:h-[26px] bg-emerald-500 rounded shrink-0" />
-        ) : (
-          <div className="w-12 sm:w-[70px] h-6 sm:h-[26px] bg-amber-500 rounded shrink-0" />
-        )}
       </div>
 
       {/* Scrollable top group: Image carousel + metadata directly below */}
@@ -178,7 +174,7 @@ const FodDetail = () => {
           {isFodFinalReviewOpen && (
             <div className="w-full grid grid-cols-3 gap-1.5">
               {[
-                { label: "FOD Found", value: 1 },
+                { label: "Alert Found", value: 1 },
                 { label: "Not Found", value: 3 },
                 { label: "False Found", value: 2 },
               ].map((opt) => (
@@ -242,16 +238,19 @@ const FodDetail = () => {
                     }}
                   >
                     <HiOutlineCheck className="h-4 w-4 shrink-0" />
-                    <span className="truncate">Accept FOD</span>
+                    <span className="truncate">Confirm Alert</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     className="h-full min-w-0 flex-1 flex justify-center items-center bg-[#017ED7] text-white rounded-md gap-1 px-1 text-[11px] sm:text-sm font-medium hover:bg-[#016ec0] transition-colors cursor-pointer"
-                    onClick={() => dispatch(setFodFinalReview(true))}
+                    onClick={() => {
+                      dispatch(setFodStatus(1) as any);
+                      dispatch(setFodFinalReview(true));
+                    }}
                   >
                     <GiCardPickup className="h-3.5 sm:h-4 w-auto shrink-0" />
-                    <span className="truncate">Clear FOD</span>
+                    <span className="truncate">Clear Alert</span>
                   </button>
                 )}
               </>

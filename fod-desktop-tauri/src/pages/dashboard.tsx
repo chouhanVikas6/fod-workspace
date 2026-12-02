@@ -235,7 +235,7 @@ const MissionControl = () => {
                 {tab === "dashboard" && (
                   <div key="tab-dashboard" className="h-full w-full zoid-fade-slide">
                     <ErrorBoundary name="FOD Panel">
-                      <FodPanel open={true} />
+                      <FodPanel open={true} reserveRightMenu />
                     </ErrorBoundary>
                   </div>
                 )}

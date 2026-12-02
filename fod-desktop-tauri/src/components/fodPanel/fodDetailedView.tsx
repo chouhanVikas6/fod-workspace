@@ -597,20 +597,20 @@ const DetailedView = () => {
               className={`flex-1 h-full min-w-0 rounded-xl p-3.5 max-[1100px]:p-2.5 bg-slate-100 dark:bg-[#262B33] border border-slate-300 dark:border-[#353D49] shadow-2xl flex gap-3.5 max-[1100px]:gap-2 relative transition-all duration-200 ${fade ? "opacity-50 scale-[0.99]" : "opacity-100 scale-100"
                 }`}
             >
-              {/* Left: Frame Viewer */}
-              <div className="w-[63%] min-w-0 h-full relative rounded-lg overflow-hidden bg-slate-200 dark:bg-[#12161B] border border-slate-300 dark:border-[#333B46] flex items-center justify-center">
-                {/* Top-left: Red FOD badge + CCTV-style timestamp directly without bg card */}
-                <div className="absolute top-3.5 left-3.5 max-[1100px]:top-2 max-[1100px]:left-2 z-20 flex flex-col items-start gap-1 pointer-events-none select-none">
-                  <span className="px-2.5 py-0.5 rounded bg-[#DC2626] text-white text-xs max-[1100px]:text-[10px] font-bold tracking-wide shadow-md">
-                    FOD #{fodNumber}
-                  </span>
-                  <span className="text-white text-xs max-[1100px]:text-[10px] font-mono font-semibold tracking-wider drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                    Camera ·{" "}
-                    {formatTimestamp(
-                      activeFrame?.timestamp || (fod as any)?.timestamp,
-                    )}
-                  </span>
-                </div>
+            {/* Left: Frame Viewer */}
+            <div className="w-[63%] min-w-0 h-full relative rounded-lg overflow-hidden bg-slate-200 dark:bg-[#12161B] border border-slate-300 dark:border-[#333B46] flex items-center justify-center">
+              {/* Top-left: Red FOD badge + CCTV-style timestamp directly without bg card */}
+              <div className="absolute top-3.5 left-3.5 max-[1100px]:top-2 max-[1100px]:left-2 z-20 flex flex-col items-start gap-1 pointer-events-none select-none">
+                <span className="px-2.5 py-0.5 rounded bg-[#DC2626] text-white text-xs max-[1100px]:text-[10px] font-bold tracking-wide shadow-md">
+                  Alert Id #{fodNumber}
+                </span>
+                <span className="text-white text-xs max-[1100px]:text-[10px] font-mono font-semibold tracking-wider drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                  Camera ·{" "}
+                  {formatTimestamp(
+                    activeFrame?.timestamp || (fod as any)?.timestamp,
+                  )}
+                </span>
+              </div>
 
                 {/* Zoom Controls */}
                 <div
@@ -918,28 +918,28 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
         <span>Camera</span>
       </button>
 
-      <button
-        type="button"
-        onClick={handleClearFod}
-        className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg bg-[#017ED7] hover:bg-[#016EC0] active:scale-[0.99] text-white font-semibold text-sm max-[900px]:text-[11px] tracking-wide leading-tight flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
-      >
-        <GiCardPickup className="w-4 h-4 shrink-0" />
-        <span>Clear FOD</span>
-      </button>
-    </div>
-  ) : (
-    <div className="w-full min-w-0 flex flex-col gap-3 max-[900px]:gap-2 mt-4 max-[900px]:mt-2">
-      <button
-        type="button"
-        onClick={handleAccept}
-        disabled={isAcceptDisabled}
-        className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg bg-[#4C9FE8] hover:bg-[#3B91DC] active:scale-[0.99] text-white font-semibold text-sm max-[900px]:text-[11px] tracking-wide max-[900px]:tracking-normal leading-tight flex items-center justify-center gap-2 max-[900px]:gap-1.5 transition-all cursor-pointer shadow-md"
-      >
-        <HiOutlineCheck className="w-5 h-5 max-[900px]:w-3.5 max-[900px]:h-3.5 shrink-0 stroke-[2.5]" />
-        <span className="min-w-0 text-center whitespace-normal break-words">
-          YES – Send to Crew
-        </span>
-      </button>
+                  <button
+                    type="button"
+                    onClick={handleClearFod}
+                    className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg bg-[#017ED7] hover:bg-[#016EC0] active:scale-[0.99] text-white font-semibold text-sm max-[900px]:text-[11px] tracking-wide leading-tight flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+                  >
+                    <GiCardPickup className="w-4 h-4 shrink-0" />
+                    <span>Clear Alert</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full min-w-0 flex flex-col gap-3 max-[900px]:gap-2 mt-4 max-[900px]:mt-2">
+                  <button
+                    type="button"
+                    onClick={handleAccept}
+                    disabled={isAcceptDisabled}
+                    className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg bg-[#4C9FE8] hover:bg-[#3B91DC] active:scale-[0.99] text-white font-semibold text-sm max-[900px]:text-[11px] tracking-wide max-[900px]:tracking-normal leading-tight flex items-center justify-center gap-2 max-[900px]:gap-1.5 transition-all cursor-pointer shadow-md"
+                  >
+                    <HiOutlineCheck className="w-5 h-5 max-[900px]:w-3.5 max-[900px]:h-3.5 shrink-0 stroke-[2.5]" />
+                    <span className="min-w-0 text-center whitespace-normal break-words">
+                      YES – Send to Crew
+                    </span>
+                  </button>
 
       <button
         type="button"

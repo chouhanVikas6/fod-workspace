@@ -822,7 +822,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="flex items-center justify-between text-xs">
-                    <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>Confirm FOD</span>
+                    <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>Confirm Alert</span>
                     <button
                       type="button"
                       onClick={() => setEditConfirmFod(!editConfirmFod)}

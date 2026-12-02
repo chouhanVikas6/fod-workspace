@@ -1,4 +1,4 @@
-
+﻿
 'use client';
 
 import React, {
@@ -26,6 +26,7 @@ import Fodcard from "./FodCards/FodCard";
 import { FiltersCheck, sortByFilter } from "../../utils/FiltersCheck";
 import { RootState } from "@/store";
 import { updateDetailViewFod } from "@/store/actions/FodDetailedView";
+import { updateClearedDetailViewFod } from "@/store/actions/ClearedFodDetailView";
 import { Grid } from "react-window";
 
 interface FodCellData {
@@ -257,7 +258,11 @@ const FodDisplay = ({
 
   const handleDetailViewRequest = React.useCallback(
     (fod: FodType) => {
-      dispatch(updateDetailViewFod(fod, false));
+      if (fod.groupStatus === "CLEARED") {
+        dispatch(updateClearedDetailViewFod(fod));
+      } else {
+        dispatch(updateDetailViewFod(fod, false));
+      }
     },
     [dispatch]
   );
@@ -311,7 +316,7 @@ const FodDisplay = ({
     >
       {filteredFods.length === 0 ? (
         <div className="flex h-full w-full items-center justify-center text-sm font-medium text-slate-400 dark:text-slate-500 select-none">
-          No FODs match the selected filter
+          No alerts match the selected filter
         </div>
       ) : (
         <Grid

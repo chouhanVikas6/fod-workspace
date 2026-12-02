@@ -144,7 +144,7 @@ export const useMissionFodSync = (missionNumber: number | string | null | undefi
   }, [dispatch, missionNumber]);
 };
 
-const FodPanel = ({ open }) => {
+const FodPanel = ({ open, reserveRightMenu = false }: { open: boolean; reserveRightMenu?: boolean }) => {
   const fodLoading = useSelector((store: RootState) => store.FodReducer.fodsLoading);
   const streamingCount = useSelector((store: RootState) => store.FodReducer.streamingCount);
   const isMapOpen = useSelector((store: RootState) => store.MapReducer.isMapOpen);
@@ -152,14 +152,20 @@ const FodPanel = ({ open }) => {
 
   return (
     <div className={`relative h-full w-full flex flex-col overflow-hidden ${isMapOpen || !open ? "hidden" : ""}`}>
-      <div className="h-full w-full flex flex-col pl-4 pr-[68px] sm:pl-5 sm:pr-[72px] pt-3 pb-2 relative overflow-hidden">
+      <div
+        className={`h-full w-full flex flex-col pt-3 pb-2 relative overflow-hidden ${
+          reserveRightMenu
+            ? "pl-4 pr-[68px] sm:pl-5 sm:pr-[72px]"
+            : "px-4 sm:px-5"
+        }`}
+      >
         <div className="shrink-0 mb-2 w-full flex items-center justify-between gap-2 relative z-20">
           <div className="flex-1 min-w-0">
             <FilterBar />
           </div>
           {streamingCount > 0 && (
             <div className="shrink-0 mb-4 px-2.5 py-1 rounded-md bg-[#13273D] border border-[#1E90FF]/40 text-[#4CA5FF] text-[11px] font-mono font-semibold animate-pulse">
-              Syncing +{streamingCount.toLocaleString()} FODs…
+              Syncing +{streamingCount.toLocaleString()} alerts…
             </div>
           )}
         </div>

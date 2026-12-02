@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "@/store";
 import { jsPDF } from "jspdf";
@@ -334,7 +334,7 @@ const MissionReport: React.FC<MissionReportProps> = ({
       const missionCols = [
         { label: "Mission", value: missionTitle },
         { label: "Duration", value: formatDuration(durationMs) },
-        { label: "Total FODs", value: summary.total.toLocaleString() },
+        { label: "Total Alerts", value: summary.total.toLocaleString() },
         { label: "Active Cameras", value: String(summary.cameraCount || "—") },
       ];
       const colW = (contentW - 9) / 4;
@@ -498,7 +498,7 @@ const MissionReport: React.FC<MissionReportProps> = ({
         doc.setTextColor(71, 85, 105);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
-        doc.text(`4. FOD DETECTIONS (Showing ${Math.min(30, fods.length)} of ${fods.length})`, margin, y);
+        doc.text(`4. ALERT DETECTIONS (Showing ${Math.min(30, fods.length)} of ${fods.length})`, margin, y);
         y += 4;
 
         doc.setFillColor(241, 245, 249);
@@ -646,7 +646,7 @@ const MissionReport: React.FC<MissionReportProps> = ({
         </div>
 
         <div className={`${cardClass} px-3.5 py-2.5 xl:px-4 xl:py-3`}>
-          <div className={`text-xs font-medium truncate ${mutedText}`}>Total FODs</div>
+          <div className={`text-xs font-medium truncate ${mutedText}`}>Total Alerts</div>
           <div className="text-base xl:text-lg font-bold font-mono mt-0.5 text-[#E5A12B] truncate">
             {summary.total.toLocaleString()}
           </div>

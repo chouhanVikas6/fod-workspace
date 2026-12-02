@@ -76,9 +76,11 @@ const FodStatusTabs = () => {
 
   const fods = useSelector((state: RootState) => state.FodReducer.fods);
 
-  const { leftCount, foundCount } = useMemo(() => {
+  const { leftCount, foundCount, rejectedCount, clearedCount } = useMemo(() => {
     let left = 0;
     let found = 0;
+    let rejected = 0;
+    let cleared = 0;
 
     for (let i = 0; i < fods.length; i++) {
       const status = fods[i].groupStatus;
@@ -87,16 +89,22 @@ const FodStatusTabs = () => {
         left++;
       } else if (status === "ACCEPTED") {
         found++;
+      } else if (status === "REJECTED") {
+        rejected++;
+      } else if (status === "CLEARED") {
+        cleared++;
       }
     }
 
     return {
       leftCount: left,
       foundCount: found,
+      rejectedCount: rejected,
+      clearedCount: cleared,
     };
   }, [fods]);
 
-  const isLeftActive = groupStatus === "NEW" || !groupStatus;
+  const activeStatus = groupStatus || "NEW";
 
   const activeTabStyle =
     "border border-[#4C9FE8]/40 bg-[#4C9FE8]/15 text-[#287FC5] dark:text-[#4CA5FF] shadow-xs";
@@ -104,27 +112,27 @@ const FodStatusTabs = () => {
   const inactiveTabStyle =
     "border border-slate-300 dark:border-[#454B53] bg-white dark:bg-transparent text-slate-600 dark:text-[#A8B0BA] hover:bg-slate-100 dark:hover:bg-[#353A42] hover:text-slate-900 dark:hover:text-[#D9DDE2]";
 
+  const tabs = [
+    { status: "NEW", label: t("fod-left"), count: leftCount },
+    { status: "ACCEPTED", label: t("fod-found"), count: foundCount },
+    { status: "REJECTED", label: "Rejected Alerts", count: rejectedCount },
+    { status: "CLEARED", label: "Cleared Alerts", count: clearedCount },
+  ];
+
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button
-        type="button"
-        onClick={() => dispatch(setDashboardStatus("NEW"))}
-        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-          isLeftActive ? activeTabStyle : inactiveTabStyle
-        }`}
-      >
-        {t("fod-left")} ({String(leftCount).padStart(2, "0")})
-      </button>
-
-      <button
-        type="button"
-        onClick={() => dispatch(setDashboardStatus("ACCEPTED"))}
-        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-          !isLeftActive ? activeTabStyle : inactiveTabStyle
-        }`}
-      >
-        {t("fod-found")} ({String(foundCount).padStart(2, "0")})
-      </button>
+      {tabs.map((tab) => (
+        <button
+          key={tab.status}
+          type="button"
+          onClick={() => dispatch(setDashboardStatus(tab.status))}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+            activeStatus === tab.status ? activeTabStyle : inactiveTabStyle
+          }`}
+        >
+          {tab.label} ({String(tab.count).padStart(2, "0")})
+        </button>
+      ))}
     </div>
   );
 };

@@ -4,10 +4,10 @@ export const Fod_FodId =(fod)=>{
           const {groupId:FodId} = fod;
           if(typeof(FodId)=== 'number'  && isFinite(FodId)){
             const  fodId = (String(FodId)).length>9 ? String(FodId).slice(0,9) : String(FodId);
-              return "#" +fodId;
+              return "Alert Id #" +fodId;
           }    
      }
-     return '#';
+     return 'Alert Id #';
 }
 
 export const Fod_Location = (fod) => {

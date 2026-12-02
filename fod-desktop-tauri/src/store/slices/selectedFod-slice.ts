@@ -17,7 +17,7 @@ export interface SelectedFodStateType {
 }
 
 const initialState: SelectedFodStateType = {
-  FodStatus: 0,
+  FodStatus: 1,
   isSidebarVisible: false,
   isSidebarFodDetailVisible: false,
   fod: {
@@ -39,13 +39,14 @@ const SelectedFodReducer = createSlice({
       let {fod,origin}=payload;
       console.log("updated selectedfod",fod)
       state.isSidebarFodDetailVisible = true;
+      state.FodStatus = 1;
       state.fod = { ...fod };
       state.origin=origin;
     },
     remove_SelectedFod: (state) => {
       console.log("remove selected fod")
       state.isSidebarFodDetailVisible = false;
-      state.FodStatus = 0;
+      state.FodStatus = 1;
       state.fod.FodId = null;
       state.fod.FodPoint = null;
       state.fod.FodPoints = null;
@@ -64,7 +65,7 @@ const SelectedFodReducer = createSlice({
     reset_SelectedFod: (state) => {
       state.isSidebarVisible = false;
       state.isSidebarFodDetailVisible = false;
-      state.FodStatus = 0;
+      state.FodStatus = 1;
       state.fod.FodId = null;
       state.fod.FodPoint = null;
       state.fod.FodPoints = null;

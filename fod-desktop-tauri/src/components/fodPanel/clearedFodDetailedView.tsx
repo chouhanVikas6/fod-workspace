@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from "react";
+﻿import React, { useRef, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import {
@@ -164,7 +164,7 @@ const ClearedFodDetailView = () => {
             </div>
           </div>
 
-          {/* Right: FOD Information */}
+          {/* Right: Alert Information */}
           <div className="w-full md:w-[42%] md:h-full min-h-0 rounded-lg bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] p-3 sm:p-4 overflow-y-auto">
             <ClearedFodData />
           </div>
@@ -238,7 +238,7 @@ const FodGrid = () => {
         {frames.length === 0 || failedFrames[safeIdx] ? (
           <div className="flex flex-col items-center justify-center text-slate-400 dark:text-[#A8B0BA] text-xs gap-1">
             <span className="font-mono font-semibold">{Fod_FodId(fod)}</span>
-            <span>{frames.length === 0 ? "No FOD frames available" : "No frame preview"}</span>
+            <span>{frames.length === 0 ? "No alert frames available" : "No frame preview"}</span>
           </div>
         ) : (
           <Image
@@ -389,7 +389,7 @@ const ClearedFodData = () => {
       value: (fod as any)?.sysid ?? "—",
     },
     {
-      label: "FOD Status",
+      label: "Alert Status",
       value: (fod as any)?.groupStatus ?? "—",
     },
     {
@@ -445,7 +445,7 @@ const ClearedFodData = () => {
   return (
     <div className="w-full flex flex-col">
       <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-2">
-        FOD Information
+        Alert Information
       </div>
 
       <div className="flex flex-col divide-y divide-slate-200 dark:divide-[#2B3542]">

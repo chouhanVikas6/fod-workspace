@@ -10,9 +10,9 @@
         "load-mission": "Load Mission",
         "new-mission": "New Mission",
         "mission-number": "Mission Number",
-        "fod-detected": "Fod Detected",
-        "fod-cleared": "Fod Cleared",
-        "false-fods": "False Fod's",
+        "fod-detected": "Alerts Detected",
+        "fod-cleared": "Cleared Alerts",
+        "false-fods": "False Alerts",
         "start-mission": "Start Mission",
         "restart-mission": "Restart Mission"
     },
@@ -36,7 +36,7 @@
         "alert-tone": "Alert tone",
         "test-sound": "Test sound",
         "notifications": "Notifications",
-        "fod-alerts": "FOD alerts",
+        "fod-alerts": "Alerts",
         "vehicle-disconnect-alerts": "Vehicle disconnect alerts",
         "overspeed-alerts": "Overspeed alerts",
         "mission-sync-complete": "Mission sync complete",
@@ -80,8 +80,8 @@
         "size-largest": "Size: Largest",
         "size-smallest": "Size: Smallest",
         "distance-nearest": "Distance: Nearest",
-        "fod-left": "FOD Left",
-        "fod-found": "FOD Accepted",
+        "fod-left": "Unchecked Alerts",
+        "fod-found": "Accepted Alerts",
         "filter": "Filter"
     }
 }

@@ -54,6 +54,8 @@ const Fodcard = ({
   }, [fod?.id, fod?.groupId, missionNumber]);
 
   const isFodFound = fod.groupStatus === "ACCEPTED";
+  const isFodRejected = fod.groupStatus === "REJECTED";
+  const isFodCleared = fod.groupStatus === "CLEARED";
 
   const getStyleByRisk = (riskLevel) => {
     const baseBorderStyle =
@@ -246,7 +248,7 @@ const Fodcard = ({
         {/* Image Preview with overlaid FOD number (top-left) and Map button (top-right) */}
         <div className="relative flex-1 min-h-[120px] w-full rounded-lg overflow-hidden bg-[#F1F5F9] dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700/50 group mt-0.5 mb-2 flex items-center justify-center">
           <span className="absolute top-1.5 left-1.5 z-10 px-2 py-0.5 rounded bg-black/65 backdrop-blur-xs text-white text-[11px] font-bold tracking-wide shadow-xs pointer-events-none">
-            FOD #{fod.groupId || fod.id}
+            Alert Id #{fod.groupId || fod.id}
           </span>
 
           <button
@@ -329,7 +331,34 @@ const Fodcard = ({
               className="w-full h-[31px] rounded-[5px] border bg-[#017ED7] hover:bg-[#016EC0] active:bg-[#015EA3] border-[#017ED7] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <GiCardPickup className="w-4 h-4" />
-              <span>CLEAR FOD</span>
+              <span>CLEAR ALERT</span>
+            </button>
+          </>
+        ) : isFodCleared ? (
+          <div className="w-full h-[31px] rounded-[5px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-[#00B957] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5">
+            <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
+            <span>CLEARED</span>
+          </div>
+        ) : isFodRejected ? (
+          <>
+            <button
+              type="button"
+              disabled={imgModal}
+              onClick={handleOpenCamera}
+              className="w-full h-[31px] rounded-[5px] border bg-[#002756] hover:bg-[#001F44] active:bg-[#001633] border-[#002756] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <BsCamera className="w-3.5 h-3.5" />
+              <span>CAMERA</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={imgModal}
+              onClick={(e) => acceptFod(fod, e)}
+              className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
+              <span>CONFIRM ALERT</span>
             </button>
           </>
         ) : (
@@ -341,7 +370,7 @@ const Fodcard = ({
               className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
-              <span>CONFIRM FOD</span>
+              <span>CONFIRM ALERT</span>
             </button>
 
             <button
@@ -351,7 +380,7 @@ const Fodcard = ({
               className="w-full h-[31px] rounded-[5px] bg-[#F1F5F9] hover:bg-[#E2E8F0] active:bg-[#CBD5E1] dark:bg-[#303640] dark:hover:bg-[#39414C] dark:active:bg-[#252C35] border border-[#E2E8F0] dark:border-[#414B57] text-[#64748B] dark:text-[#A8B0BA] hover:text-[#1E293B] dark:hover:text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RxCross1 className="w-3.5 h-3.5 stroke-[1.5]" />
-              <span>NOT FOD</span>
+              <span>NOT ALERT</span>
             </button>
           </>
         )}
