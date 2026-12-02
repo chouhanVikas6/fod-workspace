@@ -17,16 +17,13 @@ use crate::state::AppState;
 use serde_json::json;
 use serialport::{SerialPortInfo, SerialPortType};
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::time::{Duration, Instant};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use ublox::{
     nav_pvt::common::NavPvtFlags, proto23::PacketRef, GnssFixType, Parser as UbxParser, UbxPacket,
 };
-
-pub const DEFAULT_SELF_LAT: f64 = 28.5097806;
-pub const DEFAULT_SELF_LON: f64 = 77.3740667;
 
 #[derive(Debug, Clone, Default)]
 pub struct RtkFixState {
@@ -43,8 +40,8 @@ impl RtkFixState {
     pub fn to_json(&self, source: &str) -> serde_json::Value {
         json!({
             "fix": if self.fix.is_empty() { "NO_GPS" } else { &self.fix },
-            "lat": self.lat.unwrap_or(DEFAULT_SELF_LAT),
-            "lon": self.lon.unwrap_or(DEFAULT_SELF_LON),
+            "lat": self.lat,
+            "lon": self.lon,
             "heading": self.heading,
             "satellites": self.satellites,
             "hdop": (self.hdop * 100.0).round() / 100.0,
@@ -229,8 +226,8 @@ async fn mark_rtk_error(state: &AppState, source: &str, err_msg: &str) {
 
     let mut payload = json!({
         "fix": "NO_GPS",
-        "lat": DEFAULT_SELF_LAT,
-        "lon": DEFAULT_SELF_LON,
+        "lat": serde_json::Value::Null,
+        "lon": serde_json::Value::Null,
         "heading": mag_heading.unwrap_or(0.0),
         "source": source,
         "error": err_msg,
@@ -495,6 +492,7 @@ async fn read_serial_blocking(
     app_state: AppState,
 ) -> SerialReadExit {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<RtkFixState>(64);
+    let (writer_tx, writer_rx) = tokio::sync::oneshot::channel::<Box<dyn serialport::SerialPort>>();
     let port_for_thread = port.clone();
 
     let reader_handle = tokio::task::spawn_blocking(move || -> SerialReadExit {
@@ -503,7 +501,7 @@ async fn read_serial_blocking(
             .parity(serialport::Parity::None)
             .stop_bits(serialport::StopBits::One)
             .flow_control(serialport::FlowControl::None)
-            .dtr_on_open(false)
+            .dtr_on_open(true)
             .timeout(Duration::from_millis(200))
             .open()
         {
@@ -518,6 +516,10 @@ async fn read_serial_blocking(
                 )));
             }
         };
+
+        if let Ok(writer_clone) = serial.try_clone() {
+            let _ = writer_tx.send(writer_clone);
+        }
 
         let mut decoder = GnssStreamDecoder::new();
         let mut buf = [0u8; 1024];
@@ -556,14 +558,132 @@ async fn read_serial_blocking(
         SerialReadExit::Disconnected(None)
     });
 
+    let ntrip_feeder = spawn_ntrip_rtcm_feeder(&app_state, writer_rx, port.clone());
+
     while let Some(fix_state) = rx.recv().await {
         publish_rtk_state(&app_state, &fix_state, &port).await;
     }
+
+    ntrip_feeder.abort();
 
     match reader_handle.await {
         Ok(res) => res,
         Err(e) => SerialReadExit::Disconnected(Some(format!("Serial reader task panicked: {e}"))),
     }
+}
+
+/// Pulls RTCM3 corrections from ATC's NTRIP caster (`http://<ATC_IP>:2101/BASE`)
+/// and writes them directly into the open local rover serial port.
+fn spawn_ntrip_rtcm_feeder(
+    app_state: &AppState,
+    writer_rx: tokio::sync::oneshot::Receiver<Box<dyn serialport::SerialPort>>,
+    port_label: String,
+) -> tokio::task::JoinHandle<()> {
+    let host = std::env::var("RTK_NTRIP_HOST")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| app_state.cfg.atc_ip.clone())
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    let ntrip_port: u16 = std::env::var("RTK_NTRIP_PORT")
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(2101);
+    let mountpoint = std::env::var("RTK_NTRIP_MOUNTPOINT")
+        .ok()
+        .map(|s| s.trim().trim_start_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "BASE".to_string());
+
+    tokio::spawn(async move {
+        let Ok(writer) = writer_rx.await else {
+            return;
+        };
+        let writer = std::sync::Arc::new(std::sync::Mutex::new(writer));
+
+        loop {
+            let addr = format!("{host}:{ntrip_port}");
+            match TcpStream::connect(&addr).await {
+                Ok(mut tcp) => {
+                    let _ = tcp.set_nodelay(true);
+                    let req = format!(
+                        "GET /{mountpoint} HTTP/1.1\r\nHost: {host}\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: ZOID-DESKTOP-NTRIP/1.0\r\n\r\n"
+                    );
+                    if tcp.write_all(req.as_bytes()).await.is_err() {
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        continue;
+                    }
+
+                    let mut hdr = Vec::with_capacity(512);
+                    let mut tmp = [0u8; 1024];
+                    let mut header_end = None;
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    while Instant::now() < deadline {
+                        match tokio::time::timeout(Duration::from_secs(2), tcp.read(&mut tmp)).await
+                        {
+                            Ok(Ok(n)) if n > 0 => {
+                                hdr.extend_from_slice(&tmp[..n]);
+                                if let Some(pos) = hdr.windows(4).position(|w| w == b"\r\n\r\n") {
+                                    header_end = Some(pos + 4);
+                                    break;
+                                }
+                            }
+                            _ => break,
+                        }
+                    }
+
+                    let Some(end_pos) = header_end else {
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        continue;
+                    };
+                    let hdr_str = String::from_utf8_lossy(&hdr[..end_pos]);
+                    if !hdr_str.lines().next().unwrap_or("").contains("200 OK") {
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        continue;
+                    }
+
+                    tracing::info!(
+                        ntrip = %format!("http://{host}:{ntrip_port}/{mountpoint}"),
+                        rover_port = %port_label,
+                        "Desktop NTRIP RTCM3 feeder connected"
+                    );
+
+                    if end_pos < hdr.len() {
+                        let initial = hdr[end_pos..].to_vec();
+                        let w = writer.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            if let Ok(mut guard) = w.lock() {
+                                let _ = guard.write_all(&initial);
+                            }
+                        })
+                        .await;
+                    }
+
+                    loop {
+                        match tokio::time::timeout(Duration::from_secs(15), tcp.read(&mut tmp))
+                            .await
+                        {
+                            Ok(Ok(n)) if n > 0 => {
+                                let chunk = tmp[..n].to_vec();
+                                let w = writer.clone();
+                                let write_ok = tokio::task::spawn_blocking(move || {
+                                    w.lock().ok().and_then(|mut g| g.write_all(&chunk).ok()).is_some()
+                                })
+                                .await
+                                .unwrap_or(false);
+                                if !write_ok {
+                                    break;
+                                }
+                            }
+                            _ => break,
+                        }
+                    }
+                    tracing::warn!(rover_port = %port_label, "Desktop NTRIP RTCM3 feeder disconnected; reconnecting");
+                }
+                Err(_) => {}
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+    })
 }
 
 /// Spawn the background RTK GNSS reader task.
