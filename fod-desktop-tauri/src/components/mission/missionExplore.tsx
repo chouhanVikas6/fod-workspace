@@ -11,6 +11,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import MissionReport from './missionReport';
 import { ExploreFodListSkeleton } from '../commen/Skeleton';
+import { coverageService } from '@/services/coverageService';
+import MissionCoveragePanel from './MissionCoveragePanel';
 
 // Timer is elapsed ms — render as 1h 05m / 12m 30s / 45s
 function formatDuration(ms: any) {
@@ -106,6 +108,9 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
 
     useEffect(() => {
         setShowReport(false);
+        if (selectedMission?.id) {
+            void coverageService.loadMissionCoverage(selectedMission.id);
+        }
     }, [selectedMission?.id]);
 
     useEffect(() => {
@@ -506,6 +511,9 @@ function MissionExplore({ stopTemplateView, selectedMission }: any) {
                         )}
                     </div>
 
+                    <div className="px-3 py-1.5 border-b border-slate-200 dark:border-[#353A42]">
+                        <MissionCoveragePanel compact />
+                    </div>
                     <div className="relative flex-1 min-h-0 overflow-hidden">
                         <ExploreMap
                             fods={uniqueFodList}

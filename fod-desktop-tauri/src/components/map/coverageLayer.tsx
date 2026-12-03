@@ -1,0 +1,120 @@
+import { useEffect, useRef } from 'react';
+import { useSelector } from 'react-redux';
+import type { FeatureCollection } from 'geojson';
+import type mapboxgl from 'mapbox-gl';
+import type { RootState } from '@/store';
+import type { CoverageGeometry } from '@/types/coverage';
+
+const SOURCE_ID = 'mission-coverage-source';
+const FILL_LAYER_ID = 'mission-coverage-fill';
+const OUTLINE_LAYER_ID = 'mission-coverage-outline';
+
+const EMPTY_COLLECTION: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+};
+
+function toFeatureCollection(geometry: CoverageGeometry | null): FeatureCollection {
+  if (!geometry) return EMPTY_COLLECTION;
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry,
+      },
+    ],
+  };
+}
+
+interface CoverageLayerProps {
+  map: React.MutableRefObject<mapboxgl.Map | null>;
+  geometry?: CoverageGeometry | null;
+}
+
+const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
+  const reduxGeometry = useSelector(
+    (state: RootState) => state.Coverage?.coverageGeometry ?? null
+  );
+  const geometry = propGeometry !== undefined ? propGeometry : reduxGeometry;
+  const rafRef = useRef<number | null>(null);
+  const latestGeomRef = useRef<CoverageGeometry | null>(geometry);
+  latestGeomRef.current = geometry;
+
+  useEffect(() => {
+    const mapInstance = map.current;
+    if (!mapInstance) return;
+
+    const ensureLayersAndSync = () => {
+      try {
+        if (!mapInstance.isStyleLoaded()) return;
+        const data = toFeatureCollection(latestGeomRef.current);
+        const existingSource = mapInstance.getSource(SOURCE_ID) as
+          | mapboxgl.GeoJSONSource
+          | undefined;
+
+        if (!existingSource) {
+          mapInstance.addSource(SOURCE_ID, {
+            type: 'geojson',
+            data,
+          });
+        } else {
+          existingSource.setData(data);
+        }
+
+        if (!mapInstance.getLayer(FILL_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: FILL_LAYER_ID,
+            type: 'fill',
+            source: SOURCE_ID,
+            paint: {
+              'fill-color': '#10b981',
+              'fill-opacity': 0.28,
+            },
+          });
+        }
+
+        if (!mapInstance.getLayer(OUTLINE_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: OUTLINE_LAYER_ID,
+            type: 'line',
+            source: SOURCE_ID,
+            paint: {
+              'line-color': '#34d399',
+              'line-width': 2,
+              'line-opacity': 0.9,
+            },
+          });
+        }
+      } catch (err) {
+        console.debug('[CoverageLayer] Map sync deferred:', err);
+      }
+    };
+
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      ensureLayersAndSync();
+    });
+
+    const onStyleLoad = () => ensureLayersAndSync();
+    mapInstance.on('styledata', onStyleLoad);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      try {
+        mapInstance.off('styledata', onStyleLoad);
+      } catch {}
+    };
+  }, [map, geometry]);
+
+  return null;
+};
+
+export default CoverageLayer;

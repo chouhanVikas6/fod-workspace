@@ -59,6 +59,8 @@ pub fn router() -> Router<AppState> {
         .route("/storage-policy", any(storage_policy))
         .route("/local-free/{id}", any(local_free))
         .route("/local-free-batch", any(local_free_batch))
+        .route("/coverage/{id}", any(mission_coverage))
+        .route("/coverage/{id}/frame", any(save_mission_coverage_frame))
         .route("/local-reimport/{id}", any(local_reimport))
         .route("/local-sync/{id}", any(local_sync))
         .route("/atc/cold-store/{id}", any(atc_cold_store))
@@ -1772,6 +1774,200 @@ async fn storage_policy(
             "desktop": saved_desktop,
             "fleet": saved_fleet,
         })),
+    )
+        .into_response()
+}
+
+async fn mission_coverage(
+    method: Method,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    if method != Method::GET {
+        return mna(&method, Some("GET"));
+    }
+    let Some(mission_id) = svc::js_parse_int(&id) else {
+        return err_json(StatusCode::BAD_REQUEST, json!({ "error": "Invalid mission ID" }));
+    };
+
+    let row = sqlx::query(
+        r#"SELECT "coverageGeoJson", "coveredAreaSqM", "processedFrames", "lastUpdatedMs" FROM "MissionCoverage" WHERE "missionId" = ?1"#,
+    )
+    .bind(mission_id)
+    .fetch_optional(&s.db)
+    .await;
+
+    let frame_ids: Vec<String> = sqlx::query_scalar(
+        r#"SELECT "frameId" FROM "CameraFrameFootprint" WHERE "missionId" = ?1 ORDER BY "id" ASC"#,
+    )
+    .bind(mission_id)
+    .fetch_all(&s.db)
+    .await
+    .unwrap_or_default();
+
+    match row {
+        Ok(Some(r)) => {
+            let geo_str: String = r.try_get("coverageGeoJson").unwrap_or_default();
+            let coverage_geometry: Value = serde_json::from_str(&geo_str).unwrap_or(Value::Null);
+            let covered_area_sq_m: f64 = r.try_get("coveredAreaSqM").unwrap_or(0.0);
+            let processed_frames: i64 = r.try_get("processedFrames").unwrap_or(0);
+            let last_updated_ms: i64 = r.try_get("lastUpdatedMs").unwrap_or(0);
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "missionId": mission_id.to_string(),
+                    "coverageGeometry": coverage_geometry,
+                    "coveredAreaSqM": covered_area_sq_m,
+                    "processedFrames": processed_frames,
+                    "processedFrameIds": frame_ids,
+                    "lastUpdated": if last_updated_ms > 0 { json!(last_updated_ms) } else { Value::Null },
+                })),
+            )
+                .into_response()
+        }
+        Ok(None) => (
+            StatusCode::OK,
+            Json(json!({
+                "missionId": mission_id.to_string(),
+                "coverageGeometry": Value::Null,
+                "coveredAreaSqM": 0.0,
+                "processedFrames": 0,
+                "processedFrameIds": frame_ids,
+                "lastUpdated": Value::Null,
+            })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": e.to_string() })),
+    }
+}
+
+async fn save_mission_coverage_frame(
+    method: Method,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    bytes: axum::body::Bytes,
+) -> Response {
+    if method != Method::POST {
+        return mna(&method, Some("POST"));
+    }
+    let Some(mission_id) = svc::js_parse_int(&id) else {
+        return err_json(StatusCode::BAD_REQUEST, json!({ "error": "Invalid mission ID" }));
+    };
+
+    let body = parse_body(&bytes);
+    let frame_id = body
+        .get("frameId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let Some(frame_id) = frame_id else {
+        return err_json(StatusCode::BAD_REQUEST, json!({ "error": "Missing frameId" }));
+    };
+
+    let timestamp_ms = body
+        .get("timestampMs")
+        .and_then(svc::json_integer)
+        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+    let footprint_json = body
+        .get("footprint")
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "{}".to_string());
+    let coverage_geo_json = body
+        .get("coverageGeometry")
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "null".to_string());
+    let covered_area_sq_m = body
+        .get("coveredAreaSqM")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let processed_frames = body
+        .get("processedFrames")
+        .and_then(svc::json_integer)
+        .unwrap_or(0);
+    let last_updated_ms = body
+        .get("lastUpdated")
+        .and_then(svc::json_integer)
+        .unwrap_or(timestamp_ms);
+
+    let mut tx = match s.db.begin().await {
+        Ok(t) => t,
+        Err(e) => {
+            return err_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "error": e.to_string() }),
+            )
+        }
+    };
+
+    let insert_frame = sqlx::query(
+        r#"INSERT OR IGNORE INTO "CameraFrameFootprint" ("missionId", "frameId", "timestampMs", "footprintJson") VALUES (?1, ?2, ?3, ?4)"#,
+    )
+    .bind(mission_id)
+    .bind(&frame_id)
+    .bind(timestamp_ms)
+    .bind(&footprint_json)
+    .execute(&mut *tx)
+    .await;
+
+    let rows = match insert_frame {
+        Ok(res) => res.rows_affected(),
+        Err(e) => {
+            let _ = tx.rollback().await;
+            return err_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "error": e.to_string() }),
+            );
+        }
+    };
+
+    if rows == 0 {
+        let _ = tx.rollback().await;
+        return (
+            StatusCode::OK,
+            Json(json!({ "duplicate": true, "saved": false })),
+        )
+            .into_response();
+    }
+
+    let upsert_cov = sqlx::query(
+        r#"
+        INSERT INTO "MissionCoverage" ("missionId", "coverageGeoJson", "coveredAreaSqM", "processedFrames", "lastUpdatedMs", "updatedAt")
+        VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+        ON CONFLICT("missionId") DO UPDATE SET
+            "coverageGeoJson" = excluded."coverageGeoJson",
+            "coveredAreaSqM" = excluded."coveredAreaSqM",
+            "processedFrames" = excluded."processedFrames",
+            "lastUpdatedMs" = excluded."lastUpdatedMs",
+            "updatedAt" = excluded."updatedAt"
+        "#,
+    )
+    .bind(mission_id)
+    .bind(&coverage_geo_json)
+    .bind(covered_area_sq_m)
+    .bind(processed_frames)
+    .bind(last_updated_ms)
+    .execute(&mut *tx)
+    .await;
+
+    if let Err(e) = upsert_cov {
+        let _ = tx.rollback().await;
+        return err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": e.to_string() }),
+        );
+    }
+
+    if let Err(e) = tx.commit().await {
+        return err_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": e.to_string() }),
+        );
+    }
+
+    (
+        StatusCode::OK,
+        Json(json!({ "duplicate": false, "saved": true })),
     )
         .into_response()
 }

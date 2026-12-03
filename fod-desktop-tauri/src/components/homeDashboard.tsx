@@ -6,6 +6,7 @@ import FodPanel from "@/components/fodPanel/fodPanel";
 import { useWaypointProgress } from "@/hooks/useWaypointProgress";
 import { formatWaypointDistance } from "@/utils/waypointProgress";
 import { Auth, getUserDisplayName } from "@/utils/auth";
+import MissionCoveragePanel from "@/components/mission/MissionCoveragePanel";
 
 type MobileTab = "fod" | "mission" | "alerts";
 
@@ -231,6 +232,7 @@ const HomeDashboard = () => {
               />
             </div>
 
+            <MissionCoveragePanel />
             {/* Mission progress */}
             <div className={`border-t pt-4 ${borderColor}`}>
               <h3 className="mb-3.5 text-xs font-semibold">MISSION PROGRESS</h3>

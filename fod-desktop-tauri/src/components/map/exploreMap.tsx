@@ -3,6 +3,7 @@ import mapboxgl from 'mapbox-gl'; // eslint-disable-line import/no-webpack-loade
 import "mapbox-gl/dist/mapbox-gl.css";
 import FodMarkers from "./fodMarker";
 import SelfLocation from "./selfLocation";
+import CoverageLayer from "./coverageLayer";
 import { config } from "@/config/clientConfig";
 
 mapboxgl.accessToken =
@@ -202,6 +203,7 @@ const ExploreMap = ({
             selectedGroupId={selectedGroupId}
             onSelectFod={onSelectFod}
           />
+          <CoverageLayer map={map} />
           <SelfLocation map={map} />
         </>
       )}

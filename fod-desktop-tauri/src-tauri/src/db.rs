@@ -177,6 +177,15 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         "#,
     ];
 
+    for coverage_sql in [
+        r#"CREATE TABLE IF NOT EXISTS "MissionCoverage" ("missionId" INTEGER NOT NULL PRIMARY KEY, "coverageGeoJson" TEXT NOT NULL, "coveredAreaSqM" REAL NOT NULL DEFAULT 0, "processedFrames" INTEGER NOT NULL DEFAULT 0, "lastUpdatedMs" INTEGER NOT NULL DEFAULT 0, "updatedAt" DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')))"#,
+        r#"CREATE TABLE IF NOT EXISTS "CameraFrameFootprint" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "missionId" INTEGER NOT NULL, "frameId" TEXT NOT NULL, "timestampMs" INTEGER NOT NULL, "footprintJson" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')))"#,
+        r#"CREATE UNIQUE INDEX IF NOT EXISTS "CameraFrameFootprint_missionId_frameId_key" ON "CameraFrameFootprint"("missionId", "frameId")"#,
+        r#"CREATE INDEX IF NOT EXISTS "CameraFrameFootprint_missionId_idx" ON "CameraFrameFootprint"("missionId", "timestampMs")"#,
+    ] {
+        sqlx::query(coverage_sql).execute(pool).await?;
+    }
+
     for sql in statements {
         sqlx::query(sql).execute(pool).await?;
     }

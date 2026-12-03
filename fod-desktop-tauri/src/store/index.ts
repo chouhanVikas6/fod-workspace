@@ -13,6 +13,7 @@ import WebCam, { WebCamStateType } from "./slices/webCam-slice";
 import MissionSelector, { MissionSelectorStateType } from "./slices/missionSelector-slice";
 import SelectedFodReducer, { SelectedFodStateType } from "./slices/selectedFod-slice";
 import ClearedFodDetailView, { ClearedFodDetailedViewType } from "./slices/clearedFodDetailView-slice";
+import CoverageReducer from "./slices/coverage-slice";
 import { persistStore, persistReducer } from 'redux-persist'
 import storage from 'redux-persist/lib/storage' // defaults to localStorage for web
  
@@ -51,7 +52,8 @@ const rootReducer = combineReducers({
   MissionState: MissionStateReducer,
   FodDetailedView: FodDetailedViewReducer,
   SelectedFod: SelectedFodReducer,
-  BiteState:BiteStateReducer
+  BiteState:BiteStateReducer,
+  Coverage: CoverageReducer
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer)

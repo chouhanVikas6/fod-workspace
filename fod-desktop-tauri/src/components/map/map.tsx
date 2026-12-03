@@ -7,6 +7,7 @@ import MapControls from "./mapControl";
 import CarLocation from "./carLocation";
 import SelectedFodDistance from "./selectedFodDistance";
 import SelectedLineDistance from "./selectedLineDistance";
+import CoverageLayer from "./coverageLayer";
 import { config } from "@/config/clientConfig";
 mapboxgl.accessToken = config.map.mapboxToken || (import.meta as any).env?.VITE_MAPBOX_TOKEN || (import.meta as any).env?.NEXT_PUBLIC_MAPBOX_TOKEN || process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
 
@@ -83,6 +84,7 @@ const Map = () => {
       {isMapReady && map.current && (
         <>
           <FodMarkers map={map} />
+          <CoverageLayer map={map} />
           <SelfLocation map={map} />
           <CarLocation map={map} />
           <SelectedFodDistance map={map} />

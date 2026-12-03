@@ -12,6 +12,8 @@ import notificationSound from '../assets/audio/notification.mp3';
 import { pushOperationalAlert, set_Terminate } from '@/store/slices/missionState-slice';
 import { clearMissionImageCache } from '@/mocks/next-image';
 import { toast } from 'react-toastify';
+import { handleIncomingCameraFrame } from '@/services/cameraFrameService';
+import { coverageService } from '@/services/coverageService';
 
 // Configuration
 // Connect to the internal GUI socket server hosted by the Electron main process
@@ -163,7 +165,13 @@ const useSocket = (eventHandlers: { [eventName: string]: EventHandler } = EMPTY_
     };
 
     // Add event listeners
+    const handleCameraFrame = (payload: any) => {
+      void handleIncomingCameraFrame(payload, missionRef.current?.missionNumber);
+    };
+
     socketClient.addEventHandler('fod', handleFod);
+    socketClient.addEventHandler('camera_frame', handleCameraFrame);
+    socketClient.addEventHandler('camera_footprint', handleCameraFrame);
     socketClient.addEventHandler('health', handleSystemHealth);
     socketClient.addEventHandler('diffMissionNumber', handleServerError);
     socketClient.addEventHandler('connect', handleConnect);
@@ -176,9 +184,17 @@ const useSocket = (eventHandlers: { [eventName: string]: EventHandler } = EMPTY_
       if (timeout) clearTimeout(timeout);
       if (fodFlushTimer !== null) clearTimeout(fodFlushTimer);
       pendingFodMap.clear();
-      ['connect', 'disconnect', 'fod', 'health', 'diffMissionNumber', 'update'].forEach(event => socketClient.removeEventHandler(event));
+      ['connect', 'disconnect', 'fod', 'camera_frame', 'camera_footprint', 'health', 'diffMissionNumber', 'update'].forEach(event => socketClient.removeEventHandler(event));
     };
   }, [dispatch, eventHandlers]);
+
+  useEffect(() => {
+    if (missionState?.missionNumber) {
+      void coverageService.loadMissionCoverage(missionState.missionNumber);
+    } else {
+      void coverageService.reset();
+    }
+  }, [missionState?.missionNumber]);
 
   return { isConnected, socketClient: socketClientRef.current };
 };
