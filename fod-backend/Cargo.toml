@@ -11,6 +11,7 @@ members = [
     "crates/zoid-bite",
     "crates/zoid-db",
     "crates/zoid-replication",
+    "crates/zoid-rtk",
 ]
 
 [workspace.dependencies]
@@ -48,3 +49,4 @@ zoid-storage = { path = "crates/zoid-storage" }
 zoid-bite = { path = "crates/zoid-bite" }
 zoid-db = { path = "crates/zoid-db" }
 zoid-replication = { path = "crates/zoid-replication" }
+zoid-rtk = { path = "crates/zoid-rtk" }

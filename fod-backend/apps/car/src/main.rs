@@ -73,6 +73,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tracker = Arc::new(Mutex::new(Tracker::new(0, 60_000, 5.0, 15)));
     let bite = Arc::new(BiteAggregator::new());
 
+    // Optional RTK Rover NTRIP Bridge (ATC NTRIP caster -> Car rover GNSS serial port)
+    let rtk_rover_cfg = zoid_rtk::NtripClientConfig::from_env();
+    let _rtk_rover_task = if rtk_rover_cfg.enabled {
+        tracing::info!(
+            "Starting RTK Rover NTRIP bridge (http://{}:{}/{} -> {})",
+            rtk_rover_cfg.host,
+            rtk_rover_cfg.port,
+            rtk_rover_cfg.mountpoint,
+            rtk_rover_cfg.rover_port
+        );
+        Some(zoid_rtk::spawn_ntrip_rover_bridge(rtk_rover_cfg))
+    } else {
+        None
+    };
+
     let (group_tx, _) = broadcast::channel(256);
     let (change_tx, _) = broadcast::channel(1000);
 

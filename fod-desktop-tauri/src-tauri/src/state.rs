@@ -119,13 +119,13 @@ impl Default for SystemHealthStat {
                 data_status: false,
             },
             rtk_data: StatusBlock {
-                
-                event_status: false,data: json!({
+                event_status: false,
+                data: json!({
                     "fix": "NO_GPS",
-                    "lat": 28.5097806,
-                    "lon": 77.3740667,
+                    "lat": serde_json::Value::Null,
+                    "lon": serde_json::Value::Null,
                     "heading": 0.0,
-                    "source": "default_location",
+                    "source": "none",
                 }),
                 data_status: false,
             },

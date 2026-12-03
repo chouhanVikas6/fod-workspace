@@ -19,6 +19,7 @@ zoid-bite = { workspace = true }
 zoid-storage = { workspace = true }
 zoid-db = { workspace = true }
 zoid-replication = { workspace = true }
+zoid-rtk = { workspace = true }
 tokio-stream = { workspace = true }
 chrono = { workspace = true }
 uuid = { workspace = true }

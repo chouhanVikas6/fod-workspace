@@ -1,0 +1,15 @@
+[package]
+name = "zoid-rtk"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }
+bytes = "1"
+base64 = "0.22"
+serialport = { version = "4.7", default-features = false }
+tokio-serial = { version = "5.4", default-features = false }

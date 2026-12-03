@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package zoid.rtk;
+
+service RtkService {
+  // Get the current snapshot of the ATC-managed RTK Base Station status.
+  rpc GetBaseStatus(GetBaseStatusRequest) returns (RtkBaseStatusResponse);
+
+  // Stream live RTK Base Station status updates (Survey-In progress, fix, clients, RTCM counts).
+  rpc WatchBaseStatus(WatchBaseStatusRequest) returns (stream RtkBaseStatusResponse);
+
+  // Stream CRC-24Q validated RTCM3 correction frames directly over gRPC.
+  rpc StreamRtcm(StreamRtcmRequest) returns (stream RtcmFrameChunk);
+
+  // Switch the base receiver to Fixed LLH mode (optionally persisting to BBR + Flash).
+  rpc SetFixedBase(SetFixedBaseRequest) returns (RtkCommandResponse);
+
+  // Start a new Survey-In on the base receiver.
+  rpc StartSurveyIn(StartSurveyInRequest) returns (RtkCommandResponse);
+
+  // Update the base RTCM3 broadcast rate (1..5 Hz).
+  rpc SetRtcmRate(SetRtcmRateRequest) returns (RtkCommandResponse);
+}
+
+message GetBaseStatusRequest {}
+
+message WatchBaseStatusRequest {}
+
+message StreamRtcmRequest {
+  string client_id = 1;
+}
+
+message RtcmFrameChunk {
+  uint32 msg_type = 1;
+  bytes payload = 2;
+  int64 timestamp_ms = 3;
+}
+
+message RtkBaseStatusResponse {
+  string state = 1;           // disconnected, connecting, configuring, survey_in, streaming, disabled, error:...
+  string port = 2;
+  uint32 baud = 3;
+  string hardware = 4;
+  string firmware = 5;
+  uint32 fix_type = 6;        // 5 = TIME (Fixed Base)
+  uint32 num_sv = 7;
+  optional double lat_deg = 8;
+  optional double lon_deg = 9;
+  optional double height_m = 10;
+  bool svin_active = 11;
+  bool svin_valid = 12;
+  uint32 svin_dur_s = 13;
+  double svin_mean_acc_m = 14;
+  uint64 rtcm_frames_total = 15;
+  uint64 rtcm_bytes_total = 16;
+  map<uint32, uint64> rtcm_msg_counts = 17;
+  optional int64 last_rtcm_unix_ms = 18;
+  uint32 connected_clients = 19;
+  string ntrip_endpoint = 20;
+  int64 updated_at_unix_ms = 21;
+}
+
+message SetFixedBaseRequest {
+  double lat_deg = 1;
+  double lon_deg = 2;
+  double alt_m = 3;
+  uint32 acc_mm = 4;          // defaults to 50 if 0
+  bool persist_bbr_flash = 5;
+}
+
+message StartSurveyInRequest {
+  uint32 min_dur_s = 1;       // defaults to 60 if 0
+  uint32 acc_limit_mm = 2;    // defaults to 2000 if 0
+}
+
+message SetRtcmRateRequest {
+  uint32 rate_hz = 1;         // clamped to 1..5
+}
+
+message RtkCommandResponse {
+  bool ok = 1;
+  string message = 2;
+}

@@ -4,6 +4,7 @@ use proto_defination::fod::fod_service_server::FodServiceServer;
 use proto_defination::fod_group::fod_group_service_server::FodGroupServiceServer;
 use proto_defination::image::image_service_server::ImageServiceServer;
 use proto_defination::mission::mission_service_server::MissionServiceServer;
+use proto_defination::rtk::rtk_service_server::RtkServiceServer;
 use proto_defination::user::user_service_server::UserServiceServer;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -17,7 +18,8 @@ mod sync_client;
 
 use services::{
     spawn_health_collector, AtcBiteServiceImpl, AtcClearedFodServiceImpl, AtcFodGroupServiceImpl,
-    AtcFodServiceImpl, AtcImageServiceImpl, AtcMissionServiceImpl, AtcUserServiceImpl,
+    AtcFodServiceImpl, AtcImageServiceImpl, AtcMissionServiceImpl, AtcRtkServiceImpl,
+    AtcUserServiceImpl,
 };
 use sync_client::SyncClient;
 use zoid_bite::BiteAggregator;
@@ -39,7 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr: SocketAddr = format!("{}:{}", host, port).parse()?;
 
     let car_url = std::env::var("CAR_REPLICATION_URL")
-        .unwrap_or_else(|_| "http://192.168.0.176:50051".to_string());
+        .unwrap_or_else(|_| "http://192.168.0.113:50051".to_string());
     let db_url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:1234@localhost:5432/zoid_atc".to_string());
     let frames_dir = std::env::var("FRAMES_DIR")
@@ -115,8 +117,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bite = Arc::new(BiteAggregator::new());
     spawn_health_collector(car_url.clone(), bite.clone());
 
+    // RTK Base Station Manager & Built-in NTRIP Caster (non-fatal if no GPS attached)
+    let rtk_config = zoid_rtk::RtkConfig::from_env();
+    let rtk_handle = if rtk_config.enabled {
+        tracing::info!(
+            "Starting RTK Base Manager (port={}, ntrip=http://{}/{})",
+            rtk_config.port,
+            rtk_config.ntrip_bind,
+            rtk_config.ntrip_mountpoint
+        );
+        Some(Arc::new(zoid_rtk::spawn_rtk_base(rtk_config)))
+    } else {
+        tracing::info!("RTK Base Manager disabled via RTK_ENABLED=false");
+        None
+    };
+
     // Instantiate gRPC Services
     let bite_svc = AtcBiteServiceImpl::new(bite);
+    let rtk_svc = AtcRtkServiceImpl::new(rtk_handle);
     let fod_group_svc = AtcFodGroupServiceImpl::new(
         db.clone(),
         storage.clone(),
@@ -163,6 +181,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     health_reporter
         .set_serving::<UserServiceServer<AtcUserServiceImpl>>()
         .await;
+    health_reporter
+        .set_serving::<RtkServiceServer<AtcRtkServiceImpl>>()
+        .await;
 
     tracing::info!("Starting ATC gRPC server on {}", addr);
 
@@ -172,6 +193,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(tonic_web::GrpcWebLayer::new())
         .add_service(health_service)
         .add_service(BiteServiceServer::new(bite_svc))
+        .add_service(RtkServiceServer::new(rtk_svc))
         .add_service(
             FodGroupServiceServer::new(fod_group_svc)
                 .max_decoding_message_size(32 * 1024 * 1024)

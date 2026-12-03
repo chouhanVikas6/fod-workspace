@@ -1,0 +1,33 @@
+[Unit]
+Description=ZOID ATC Daemon with RTK Base Station & NTRIP Caster
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zoid
+Group=dialout
+WorkingDirectory=/opt/zoid/fod-backend
+ExecStart=/opt/zoid/fod-backend/target/release/atc
+Restart=always
+RestartSec=3
+
+# ATC gRPC & Database
+Environment=ATC_HOST=0.0.0.0
+Environment=ATC_PORT=50052
+Environment=RUST_LOG=info
+
+# ZED-X20P RTK Base & NTRIP Caster
+Environment=RTK_ENABLED=true
+Environment=RTK_PORT=auto
+Environment=RTK_BAUD=115200
+Environment=RTK_BASE_MODE=keep
+Environment=RTK_RTCM_RATE_HZ=1
+Environment=RTK_NTRIP_BIND=0.0.0.0:2101
+Environment=RTK_NTRIP_MOUNTPOINT=BASE
+# Optional Basic Auth:
+# Environment=RTK_NTRIP_USER=car
+# Environment=RTK_NTRIP_PASS=changeme
+
+[Install]
+WantedBy=multi-user.target
