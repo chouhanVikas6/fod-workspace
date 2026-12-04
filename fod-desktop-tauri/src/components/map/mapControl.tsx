@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 import { useSelector } from "react-redux";
-import { SlidersHorizontal, Crosshair, Navigation } from "lucide-react";
+import { SlidersHorizontal, Crosshair, Navigation, Layers } from "lucide-react";
 import * as turf from "@turf/turf";
 
 import HeadingIcon from "@/assets/images/svg/map/heading.svg";
@@ -14,6 +14,7 @@ import {
 } from "../../utils/MapUtils";
 
 import FilterBox from "./filterBox";
+import MapLabelsBox from "./mapLabelsBox";
 
 import { RootState } from "@/store";
 
@@ -21,6 +22,7 @@ import Image from "next/image";
 
 const MapControls = ({ map }: { map: any }) => {
   const [isfilterboxOpen, setisfilterboxOpen] = useState(false);
+  const [isLabelsBoxOpen, setIsLabelsBoxOpen] = useState(false);
   const [isFodTrackON, setIsFodTrackON] = useState(false);
   const [goToZoom, setGoToZoom] = useState(false);
   const [isHeadingTrackON, set_isHeadingTrackON] = useState(false);
@@ -42,6 +44,10 @@ const MapControls = ({ map }: { map: any }) => {
   const magnetometer = useSelector(
     (state: RootState) => state.SystemHealth.magnetometer
   );
+  const mapVisibility = useSelector(
+    (state: RootState) => state.MapReducer?.mapVisibility
+  );
+  const showVehicle = mapVisibility?.showVehicle ?? true;
 
   const [zoom, setZoom] = useState(19);
   const [showPath, setShowPath] = useState(true);
@@ -51,8 +57,47 @@ const MapControls = ({ map }: { map: any }) => {
   const zoomStep = 0.5;
 
   function toggle() {
-    setisfilterboxOpen((prev) => !prev);
+    setisfilterboxOpen((prev) => {
+      const next = !prev;
+      if (next) setIsLabelsBoxOpen(false);
+      return next;
+    });
   }
+
+  function toggleLabels() {
+    setIsLabelsBoxOpen((prev) => {
+      const next = !prev;
+      if (next) setisfilterboxOpen(false);
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".map-action-dock")) {
+        setisfilterboxOpen(false);
+        setIsLabelsBoxOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setisfilterboxOpen(false);
+        setIsLabelsBoxOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   function handleZoomIn() {
     if (!map?.current) return;
@@ -281,10 +326,10 @@ const MapControls = ({ map }: { map: any }) => {
       map.current.setLayoutProperty(
         "car-path",
         "visibility",
-        showPath ? "visible" : "none"
+        showPath && showVehicle ? "visible" : "none"
       );
     }
-  }, [showPath, map]);
+  }, [showPath, showVehicle, map]);
 
   // Show directional off-screen HUD indicator instead of nav line when selected FOD is outside viewport
   useEffect(() => {
@@ -467,8 +512,8 @@ const MapControls = ({ map }: { map: any }) => {
         </div>
       </div>
 
-      {/* MAP ACTION DOCK - BOTTOM RIGHT (Filter -> Locate -> Heading) */}
-      <div className={`absolute bottom-5 right-5 flex items-center gap-2 p-1.5 rounded-2xl bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md border border-slate-200/90 dark:border-white/15 shadow-lg transition-colors ${isfilterboxOpen ? "z-40" : "z-20"}`}>
+      {/* MAP ACTION DOCK - BOTTOM RIGHT (Filter -> Map Labels -> Locate -> Heading) */}
+      <div className={`map-action-dock absolute bottom-5 right-5 flex items-center gap-2 p-1.5 rounded-2xl bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md border border-slate-200/90 dark:border-white/15 shadow-lg transition-colors ${isfilterboxOpen || isLabelsBoxOpen ? "z-40" : "z-20"}`}>
         {/* 1. Filter (Leftmost) */}
         <div className="relative">
           <button
@@ -485,6 +530,24 @@ const MapControls = ({ map }: { map: any }) => {
           </button>
 
           {isfilterboxOpen && <FilterBox />}
+        </div>
+
+        {/* 2. Map Labels & Visibility */}
+        <div className="relative">
+          <button
+            type="button"
+            title="Map Labels & Visibility"
+            className={`w-11 h-11 flex items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer ${
+              isLabelsBoxOpen
+                ? "bg-[#4C9FE8] text-white shadow-[0_2px_10px_rgba(76,159,232,0.45)]"
+                : "bg-slate-100 hover:bg-slate-200 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 dark:bg-white/10 dark:hover:bg-white/20"
+            }`}
+            onClick={toggleLabels}
+          >
+            <Layers size={19} strokeWidth={2.2} />
+          </button>
+
+          {isLabelsBoxOpen && <MapLabelsBox />}
         </div>
 
         {/* 2. Locate / FOD Tracking */}

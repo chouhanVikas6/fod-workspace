@@ -20,6 +20,11 @@ const HealthBar = () => {
 
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const [atcConnected, setAtcConnected] = useState(false);
+  const [rtkConnectedClients, setRtkConnectedClients] = useState<number>(0);
+  const [registeredCollectors, setRegisteredCollectors] = useState<{
+    total: number;
+    active: number;
+  } | null>(null);
   const [selectedCam, setSelectedCam] = useState<{
     index: number;
     data: any;
@@ -53,6 +58,36 @@ const HealthBar = () => {
     const interval = setInterval(checkAtc, 2000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const fetchCollectorCounts = () => {
+      axiosClient({ method: "GET", url: "/api/health/rtk-status" })
+        .then((res) => {
+          setRtkConnectedClients(Number(res?.data?.connectedClients) || 0);
+        })
+        .catch(() => {
+          setRtkConnectedClients(0);
+        });
+
+      axiosClient({ method: "GET", url: "/api/auth/users" })
+        .then((res) => {
+          const users = Array.isArray(res?.data?.users) ? res.data.users : [];
+          const collectors = users.filter(
+            (u: any) => String(u?.role || "").toUpperCase() === "COLLECTOR",
+          );
+          setRegisteredCollectors({
+            total: collectors.length,
+            active: collectors.filter((u: any) => u?.isActive !== false).length,
+          });
+        })
+        .catch(() => {});
+    };
+
+    fetchCollectorCounts();
+    if (activeTooltip !== "comm") return;
+    const interval = setInterval(fetchCollectorCounts, 3000);
+    return () => clearInterval(interval);
+  }, [activeTooltip]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent | TouchEvent) => {
@@ -101,6 +136,22 @@ const HealthBar = () => {
     : isAtcComm
       ? "ATC (Fallback)"
       : "Offline";
+
+  const collectorComms = useMemo(() => {
+    return ((availableCommunication as any[]) || []).filter((c: any) => {
+      const t = String(c?.type || "").toLowerCase();
+      return (
+        t === "client" ||
+        t === "collector" ||
+        t === "tablet" ||
+        t.startsWith("collector") ||
+        t.startsWith("client") ||
+        t.startsWith("tablet")
+      );
+    });
+  }, [availableCommunication]);
+
+  const onlineCollectorCount = Math.max(collectorComms.length, rtkConnectedClients);
 
   const commStatus = isCommConnected ? "ok" : "error";
 
@@ -435,9 +486,61 @@ const HealthBar = () => {
               <span className="font-mono text-slate-700 dark:text-slate-300">
                 {Math.max(
                   (availableCommunication as any[])?.length || 0,
-                  (isCarComm ? 1 : 0) + (isAtcComm ? 1 : 0),
+                  (isCarComm ? 1 : 0) + (isAtcComm ? 1 : 0) + onlineCollectorCount,
                 )}
               </span>
+            </div>
+
+            <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-[#373C43] space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 dark:text-[#8C939C]">
+                  Online Collectors:
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 font-mono font-bold ${
+                    onlineCollectorCount > 0
+                      ? "text-emerald-600 dark:text-[#01B656]"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      onlineCollectorCount > 0
+                        ? "bg-emerald-500 dark:bg-[#01B656]"
+                        : "bg-slate-400"
+                    }`}
+                  />
+                  {onlineCollectorCount}
+                </span>
+              </div>
+
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 dark:text-[#8C939C]">
+                  Registered Collectors:
+                </span>
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                  {registeredCollectors !== null
+                    ? registeredCollectors.total !== registeredCollectors.active
+                      ? `${registeredCollectors.active} / ${registeredCollectors.total}`
+                      : `${registeredCollectors.active}`
+                    : "—"}
+                </span>
+              </div>
+
+              {collectorComms.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {collectorComms.map((c: any, idx: number) => (
+                    <span
+                      key={`${c?.type || "collector"}-${c?.sysId || idx}`}
+                      className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#373C43] font-mono text-[10px] text-slate-700 dark:text-slate-200"
+                    >
+                      {c?.sysId
+                        ? `${c.type}:${c.sysId}`
+                        : c?.type || `Collector ${idx + 1}`}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

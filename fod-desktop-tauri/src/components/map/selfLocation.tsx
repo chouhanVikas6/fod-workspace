@@ -7,17 +7,33 @@ import { RootState } from "@/store";
 
 const SelfLocation = ({ map }) => {
   const self_marker = useRef<mapboxgl.Marker | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
   const selfLocation = useSelector((state: RootState) => state.SystemHealth.RtkData.data);
+  const showCollectors = useSelector(
+    (state: RootState) => state.MapReducer?.mapVisibility?.showCollectors ?? true
+  );
+  const showLabels = useSelector(
+    (state: RootState) => state.MapReducer?.mapVisibility?.showLabels ?? true
+  );
 
   // Update self location marker
   useEffect(() => {
-    if (!map.current || !selfLocation) return;
-    const validatedSelfLocation = validateSelfLocation(selfLocation);
-    if (!validatedSelfLocation) {
+    const clearMarker = () => {
       if (self_marker.current) {
         self_marker.current.remove();
         self_marker.current = null;
       }
+      labelRef.current = null;
+    };
+
+    if (!map.current || !showCollectors || !selfLocation) {
+      clearMarker();
+      return;
+    }
+
+    const validatedSelfLocation = validateSelfLocation(selfLocation);
+    if (!validatedSelfLocation) {
+      clearMarker();
       return;
     }
 
@@ -29,6 +45,13 @@ const SelfLocation = ({ map }) => {
       const el = document.createElement("div");
       el.className = "self-icon";
       el.title = title;
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "map-marker-label";
+      labelEl.textContent = "Collector";
+      el.appendChild(labelEl);
+      labelRef.current = labelEl;
+
       self_marker.current = new mapboxgl.Marker(el);
       self_marker.current.setRotationAlignment("map");
       self_marker.current.setLngLat([coord[0], coord[1]]).addTo(map.current);
@@ -38,7 +61,11 @@ const SelfLocation = ({ map }) => {
     }
 
     self_marker.current.setRotation(heading);
-  }, [selfLocation, map]);
+    if (labelRef.current) {
+      labelRef.current.style.display = showLabels ? "" : "none";
+      labelRef.current.style.transform = `translateX(-50%) rotate(${-heading}deg)`;
+    }
+  }, [selfLocation, map, showCollectors, showLabels]);
 
   useEffect(() => {
     return () => {
@@ -46,6 +73,7 @@ const SelfLocation = ({ map }) => {
         self_marker.current.remove();
         self_marker.current = null;
       }
+      labelRef.current = null;
     };
   }, []);
 

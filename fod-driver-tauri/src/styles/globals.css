@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+.stop-sign {
+  position: relative;
+  /* width: 80px;  */
+  /* height: 80px; */
+  background-color: #f13a59; /* Red color for stop */
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+}
+a{
+  display: none;
+}
+a.mapboxgl-ctrl-logo{
+  display: none;
+}
+
+.mapboxgl-control-container .mapboxgl-ctrl-logo,
+.mapboxgl-control-container .mapboxgl-ctrl-attrib {
+  display: none !important;
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+.car-line{
+  position: absolute;
+  top: -210px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 220Px;
+  background: #f30707;
+  /* border-radius: 30% 30% 10% 10%; */
+}
+
+.selectedImageArrow {
+  fill: rgb(6, 185, 6);
+}
+
+.selectedImageLine {
+  fill: rgb(6, 185, 6);
+}
+
+.unSelectedImageArrow {
+  fill: green;
+}
+
+.unSelectedImageLine {
+  fill: green;
+}

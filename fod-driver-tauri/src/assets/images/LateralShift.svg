@@ -1,0 +1,28 @@
+<svg width="136" height="11" viewBox="0 0 136 11" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<rect width="136" height="11" fill="#F5F5F5"/>
+<g id="Frame 78">
+<g id="MAP Console">
+<rect id="Screenshot from 2023-09-23 23-38-03 1" x="-52" y="-210.802" width="1920" height="1080" fill="url(#pattern0)"/>
+<g id="Group 78">
+<rect id="Rectangle 21" x="-31" y="-186" width="343" height="379" rx="14" fill="#2A2B2E"/>
+<g id="layer1">
+<path id="path5682" d="M1 0V0C1 5.52285 5.47715 10 11 10H124.5C130.023 10 134.5 5.52285 134.5 0V0" stroke="white" stroke-width="2"/>
+<path id="path5688" d="M12.1252 5V10" stroke="white" stroke-width="2"/>
+<path id="path5690" d="M23.2498 5V10" stroke="white" stroke-width="2"/>
+<path id="path5692" d="M34.375 0V10" stroke="white" stroke-width="2"/>
+<path id="path5694" d="M45.5002 5V10" stroke="white" stroke-width="2"/>
+<path id="path5696" d="M56.6248 5V10" stroke="white" stroke-width="2"/>
+<path id="path5698" d="M67.75 0V10" stroke="white" stroke-width="2"/>
+<path id="path5700" d="M78.8752 5V10" stroke="white" stroke-width="2"/>
+<path id="path5702" d="M89.9998 5V10" stroke="white" stroke-width="2"/>
+<path id="path5704" d="M101.125 0V10" stroke="white" stroke-width="2"/>
+<path id="path5706" d="M112.25 5V10" stroke="white" stroke-width="2"/>
+<path id="path5708" d="M123.375 5V10" stroke="white" stroke-width="2"/>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1">
+<use xlink:href="#image0_0_1" transform="matrix(2.02379e-06 -0.00163729 0.00131004 5.11779e-06 -0.803643 3.60025)"/>
+</pattern>

@@ -37,10 +37,15 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
   const reduxGeometry = useSelector(
     (state: RootState) => state.Coverage?.coverageGeometry ?? null
   );
+  const showCoverage = useSelector(
+    (state: RootState) => state.MapReducer?.mapVisibility?.showCoverage ?? true
+  );
   const geometry = propGeometry !== undefined ? propGeometry : reduxGeometry;
   const rafRef = useRef<number | null>(null);
   const latestGeomRef = useRef<CoverageGeometry | null>(geometry);
   latestGeomRef.current = geometry;
+  const latestVisibleRef = useRef<boolean>(showCoverage);
+  latestVisibleRef.current = showCoverage;
 
   useEffect(() => {
     const mapInstance = map.current;
@@ -48,8 +53,9 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
 
     const ensureLayersAndSync = () => {
       try {
-        if (!mapInstance.isStyleLoaded()) return;
+        if (!mapInstance.getStyle()) return;
         const data = toFeatureCollection(latestGeomRef.current);
+        const visibility = latestVisibleRef.current ? 'visible' : 'none';
         const existingSource = mapInstance.getSource(SOURCE_ID) as
           | mapboxgl.GeoJSONSource
           | undefined;
@@ -68,11 +74,16 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
             id: FILL_LAYER_ID,
             type: 'fill',
             source: SOURCE_ID,
+            layout: {
+              visibility,
+            },
             paint: {
               'fill-color': '#10b981',
               'fill-opacity': 0.28,
             },
           });
+        } else {
+          mapInstance.setLayoutProperty(FILL_LAYER_ID, 'visibility', visibility);
         }
 
         if (!mapInstance.getLayer(OUTLINE_LAYER_ID)) {
@@ -80,12 +91,17 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
             id: OUTLINE_LAYER_ID,
             type: 'line',
             source: SOURCE_ID,
+            layout: {
+              visibility,
+            },
             paint: {
               'line-color': '#34d399',
               'line-width': 2,
               'line-opacity': 0.9,
             },
           });
+        } else {
+          mapInstance.setLayoutProperty(OUTLINE_LAYER_ID, 'visibility', visibility);
         }
       } catch (err) {
         console.debug('[CoverageLayer] Map sync deferred:', err);
@@ -102,6 +118,7 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
 
     const onStyleLoad = () => ensureLayersAndSync();
     mapInstance.on('styledata', onStyleLoad);
+    mapInstance.on('load', onStyleLoad);
 
     return () => {
       if (rafRef.current !== null) {
@@ -110,9 +127,10 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
       }
       try {
         mapInstance.off('styledata', onStyleLoad);
+        mapInstance.off('load', onStyleLoad);
       } catch {}
     };
-  }, [map, geometry]);
+  }, [map, geometry, showCoverage]);
 
   return null;
 };

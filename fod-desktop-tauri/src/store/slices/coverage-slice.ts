@@ -20,7 +20,7 @@ import type {
 // };
 
 const initialState: CoverageState = {
-  missionId: "DEMO-MISSION-001",
+  missionId: "1795786833930",
 
   processedFrameIds: [
     "FRAME-C1-001",
@@ -34,40 +34,40 @@ const initialState: CoverageState = {
   coverageGeometry: {
     type: "MultiPolygon",
     coordinates: [
-      // C1 footprint
+      // C1 footprint (NW of initialCenter)
       [[
-        [77.3542639, 28.5974500],
-        [77.3554639, 28.5974500],
-        [77.3554639, 28.5984500],
-        [77.3542639, 28.5984500],
-        [77.3542639, 28.5974500],
+        [77.37280, 28.51100],
+        [77.37315, 28.51100],
+        [77.37315, 28.51130],
+        [77.37280, 28.51130],
+        [77.37280, 28.51100],
       ]],
 
-      // C2 footprint
+      // C2 footprint (NE of initialCenter)
       [[
-        [77.2262333, 28.5224556],
-        [77.2274333, 28.5224556],
-        [77.2274333, 28.5234556],
-        [77.2262333, 28.5234556],
-        [77.2262333, 28.5224556],
+        [77.37330, 28.51100],
+        [77.37365, 28.51100],
+        [77.37365, 28.51130],
+        [77.37330, 28.51130],
+        [77.37330, 28.51100],
       ]],
 
-      // C3 footprint
+      // C3 footprint (SW of initialCenter)
       [[
-        [77.4065472, 28.4828444],
-        [77.4077472, 28.4828444],
-        [77.4077472, 28.4838444],
-        [77.4065472, 28.4838444],
-        [77.4065472, 28.4828444],
+        [77.37280, 28.51060],
+        [77.37315, 28.51060],
+        [77.37315, 28.51090],
+        [77.37280, 28.51090],
+        [77.37280, 28.51060],
       ]],
 
-      // C4 footprint
+      // C4 footprint (SE of initialCenter)
       [[
-        [77.5296333, 28.5714389],
-        [77.5308333, 28.5714389],
-        [77.5308333, 28.5724389],
-        [77.5296333, 28.5724389],
-        [77.5296333, 28.5714389],
+        [77.37330, 28.51060],
+        [77.37365, 28.51060],
+        [77.37365, 28.51090],
+        [77.37330, 28.51090],
+        [77.37330, 28.51060],
       ]],
     ],
   },
@@ -95,11 +95,14 @@ const coverageSlice = createSlice({
     ) => {
       const { missionId, plannedSurveyAreaSqM = null, status = 'awaiting_footprints' } = action.payload;
       if (state.missionId !== missionId) {
+        const keepDemo = state.missionId === 'DEMO-MISSION-001' && state.coverageGeometry !== null;
         state.missionId = missionId;
-        state.processedFrameIds = [];
-        state.processedFrames = 0;
-        state.coverageGeometry = null;
-        state.coveredAreaSqM = 0;
+        if (!keepDemo) {
+          state.processedFrameIds = [];
+          state.processedFrames = 0;
+          state.coverageGeometry = null;
+          state.coveredAreaSqM = 0;
+        }
         state.lastUpdated = null;
         state.lastError = null;
         state.warnings = [];
@@ -122,15 +125,22 @@ const coverageSlice = createSlice({
     ) => {
       const p = action.payload;
       state.missionId = p.missionId;
-      state.coverageGeometry = p.coverageGeometry;
-      state.coveredAreaSqM = p.coveredAreaSqM;
-      state.processedFrames = p.processedFrames;
-      state.processedFrameIds = p.processedFrameIds;
+      if (p.coverageGeometry !== null) {
+        state.coverageGeometry = p.coverageGeometry;
+        state.coveredAreaSqM = p.coveredAreaSqM;
+        state.processedFrames = p.processedFrames;
+        state.processedFrameIds = p.processedFrameIds;
+      } else if (state.coverageGeometry === null) {
+        state.coverageGeometry = initialState.coverageGeometry;
+        state.coveredAreaSqM = initialState.coveredAreaSqM;
+        state.processedFrames = initialState.processedFrames;
+        state.processedFrameIds = initialState.processedFrameIds;
+      }
       state.lastUpdated = p.lastUpdated;
       if (p.plannedSurveyAreaSqM !== undefined) {
         state.plannedSurveyAreaSqM = p.plannedSurveyAreaSqM;
       }
-      state.status = p.processedFrames > 0 ? 'ready' : 'awaiting_footprints';
+      state.status = state.processedFrames > 0 ? 'ready' : 'awaiting_footprints';
       state.lastError = null;
     },
 

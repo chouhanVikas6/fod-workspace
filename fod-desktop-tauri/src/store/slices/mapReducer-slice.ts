@@ -1,20 +1,34 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 interface CollectorLocation {
   coord: [number, number]; 
   heading: number;
 }
 
+export interface MapLayerVisibility {
+  showCollectors: boolean;
+  showVehicle: boolean;
+  showCoverage: boolean;
+  showLabels: boolean;
+}
+
 export interface MissionControlStateType {
   isMapOpen: boolean;
   selectedQueue: string[]; 
   collector_location: CollectorLocation;
+  mapVisibility: MapLayerVisibility;
 }
 
 const initialState: MissionControlStateType = {
   isMapOpen: false,
   selectedQueue: ["ACCEPTED"],
   collector_location: { coord: [28.510936, 77.373276], heading: 0 },
+  mapVisibility: {
+    showCollectors: true,
+    showVehicle: true,
+    showCoverage: true,
+    showLabels: true,
+  },
 };
 
 const Mission_Control_Reducer = createSlice({
@@ -48,6 +62,13 @@ const Mission_Control_Reducer = createSlice({
 
       state.selectedQueue= updatedSelectedQueue; // Return a new state object with updated selectedQueue
     },
+    toggle_mapVisibility: (
+      state,
+      action: PayloadAction<keyof MapLayerVisibility>
+    ) => {
+      const key = action.payload;
+      state.mapVisibility[key] = !state.mapVisibility[key];
+    },
     reset_MapState: () => initialState,
   },
 });
@@ -57,6 +78,7 @@ export const {
   set_Mapview,
   update_collector_location,
   set_selectedQueue,
+  toggle_mapVisibility,
   reset_MapState,
 } = Mission_Control_Reducer.actions;
 export default Mission_Control_Reducer.reducer;

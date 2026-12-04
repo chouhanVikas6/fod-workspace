@@ -1,0 +1,38 @@
+{
+  "name": "fod-driver-tauri",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:renderer": "vite --host 127.0.0.1 --port 5175 --strictPort",
+    "build:renderer": "vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "cross-env WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GDK_BACKEND=x11 tauri",
+    "dev": "npm run tauri dev",
+    "build": "npm run tauri build",
+    "build:deb": "npm run tauri build -- --bundles deb",
+    "build:nsis": "npm run tauri build -- --bundles nsis"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@turf/turf": "^7.1.0",
+    "geolib": "^3.3.4",
+    "mapbox-gl": "^3.7.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/mapbox-gl": "^3.4.0",
+    "@types/node": "^20",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "cross-env": "^7.0.3",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}
