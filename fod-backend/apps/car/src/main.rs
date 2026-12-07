@@ -95,7 +95,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (change_tx, _) = broadcast::channel(1000);
 
     // Instantiate Service Handlers
-    let bite_svc = BiteServiceImpl::new(bite.clone());
+    let bite_svc = BiteServiceImpl::new(bite.clone(), group_tx.clone());
     let image_svc = ImageServiceImpl::new(storage.clone());
     let mission_ctrl_svc = MissionControlServiceImpl::new(db.clone());
     if let Ok(Some(active)) = db.get_active_mission().await {

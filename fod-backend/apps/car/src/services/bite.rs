@@ -3,21 +3,46 @@ use proto_defination::bite::{
     BiteState, BiteStreamSubscription, GetBiteStateRequest, GetHistoricalDataRequest,
     HistoricalBiteResponse,
 };
+use proto_defination::fod_group::FodGroupEntity;
 use std::pin::Pin;
 use std::sync::Arc;
-use tokio_stream::wrappers::WatchStream;
+use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
+use tokio_stream::wrappers::WatchStream;
 use tonic::{Request, Response, Status};
 use zoid_bite::BiteAggregator;
 
 pub struct BiteServiceImpl {
     aggregator: Arc<BiteAggregator>,
+    group_tx: broadcast::Sender<FodGroupEntity>,
 }
 
 impl BiteServiceImpl {
-    pub fn new(aggregator: Arc<BiteAggregator>) -> Self {
-        Self { aggregator }
+    pub fn new(
+        aggregator: Arc<BiteAggregator>,
+        group_tx: broadcast::Sender<FodGroupEntity>,
+    ) -> Self {
+        Self {
+            aggregator,
+            group_tx,
+        }
     }
+}
+
+fn enrich_available_collectors(
+    mut state: BiteState,
+    group_tx: &broadcast::Sender<FodGroupEntity>,
+) -> BiteState {
+    let collector_count = group_tx.receiver_count();
+    state
+        .available_devices
+        .retain(|d| !d.starts_with("collector"));
+    for idx in 1..=collector_count {
+        state
+            .available_devices
+            .push(format!("collector_{:02}", idx));
+    }
+    state
 }
 
 #[tonic::async_trait]
@@ -26,7 +51,8 @@ impl BiteService for BiteServiceImpl {
         &self,
         _request: Request<GetBiteStateRequest>,
     ) -> Result<Response<BiteState>, Status> {
-        Ok(Response::new(self.aggregator.current_state()))
+        let state = enrich_available_collectors(self.aggregator.current_state(), &self.group_tx);
+        Ok(Response::new(state))
     }
 
     async fn get_historical_data(
@@ -46,7 +72,9 @@ impl BiteService for BiteServiceImpl {
         _request: Request<BiteStreamSubscription>,
     ) -> Result<Response<Self::StreamBiteHealthStream>, Status> {
         let rx = self.aggregator.subscribe();
-        let stream = WatchStream::new(rx).map(Ok);
+        let group_tx = self.group_tx.clone();
+        let stream = WatchStream::new(rx)
+            .map(move |state| Ok(enrich_available_collectors(state, &group_tx)));
         Ok(Response::new(Box::pin(stream)))
     }
 }

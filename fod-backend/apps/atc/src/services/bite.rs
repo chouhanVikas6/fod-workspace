@@ -139,6 +139,7 @@ pub fn spawn_health_collector(car_url: String, bite: Arc<BiteAggregator>) {
                         st.cameras = car_state.cameras;
                         st.ping_latency_ms = car_state.ping_latency_ms;
                         st.connected = car_state.connected;
+                        st.available_devices = car_state.available_devices;
                         for (node, metrics) in car_state.pc_nodes {
                             if node != "atc-server" {
                                 st.pc_nodes.insert(node, metrics);
