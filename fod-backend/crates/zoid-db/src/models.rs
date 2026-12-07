@@ -486,3 +486,17 @@ impl MissionTemplateRow {
         }
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MissionCoverageRow {
+    pub mission_id: i64,
+    pub coverage_geojson: String,
+    pub covered_area_sq_m: f64,
+    pub processed_frames: i64,
+    pub origin_lat: Option<f64>,
+    pub origin_lon: Option<f64>,
+    pub cell_size_m: f64,
+    pub cells_json: String,
+    pub last_updated_ms: i64,
+    pub updated_at: DateTime<Utc>,
+}

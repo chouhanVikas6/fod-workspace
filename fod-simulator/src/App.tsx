@@ -7,7 +7,8 @@ import CamerasTab from './component/tabs/CamerasTab';
 import HealthTab from './component/tabs/HealthTab';
 import LocationTab from './component/tabs/LocationTab';
 import ImagesTab from './component/tabs/ImagesTab';
-import { Sliders, Camera, Activity, MapPin, Image as ImageIcon, AlertCircle } from 'lucide-react';
+import CoverageTab from './component/tabs/CoverageTab';
+import { Sliders, Camera, Activity, MapPin, Image as ImageIcon, AlertCircle, Grid3x3 } from 'lucide-react';
 
 export default function App() {
   const {
@@ -17,6 +18,7 @@ export default function App() {
     setupListeners,
     cameras,
     folderImages,
+    coverageConfig,
     telemetry,
     theme,
     error,
@@ -128,6 +130,21 @@ export default function App() {
             </span>
           )}
         </button>
+
+        <button
+          onClick={() => setActiveTab('coverage')}
+          className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            activeTab === 'coverage'
+              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
+          }`}
+        >
+          <Grid3x3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span>Coverage Polygons</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#192336] dark:text-slate-300 dark:border-[#24334f] font-mono">
+            {(coverageConfig.num_cameras * coverageConfig.grid_width_m).toFixed(0)}m
+          </span>
+        </button>
       </div>
 
       {/* Main Tab Content View */}
@@ -143,6 +160,7 @@ export default function App() {
         {activeTab === 'health' && <HealthTab />}
         {activeTab === 'location' && <LocationTab />}
         {activeTab === 'images' && <ImagesTab />}
+        {activeTab === 'coverage' && <CoverageTab />}
       </main>
 
       {/* Inbound Command Terminal (Persistent in view) */}

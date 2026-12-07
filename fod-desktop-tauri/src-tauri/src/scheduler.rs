@@ -1847,3 +1847,111 @@ async fn sync_mission_templates_cycle(state: &AppState, full_reconcile: bool) ->
 
     Ok(())
 }
+
+// ─────────────────────────── coverage sync ───────────────────────────
+
+/// Pull merged mission coverage from Car (or ATC fallback) into local SQLite
+/// when `last_updated_ms` has advanced, then notify the frontend via `gui:coverage_updated`.
+pub async fn sync_mission_coverage_once(state: &AppState, mission_id: i64) -> anyhow::Result<bool> {
+    if mission_id <= 0 {
+        return Ok(false);
+    }
+
+    let since_updated_ms: i64 = sqlx::query_scalar(
+        r#"SELECT COALESCE("lastUpdatedMs", 0) FROM "MissionCoverage" WHERE "missionId" = ?1"#,
+    )
+    .bind(mission_id)
+    .fetch_optional(&state.db)
+    .await
+    .unwrap_or(None)
+    .unwrap_or(0);
+
+    let mut ch = crate::services::get_grpc_channel(&state.cfg.car_backend_url).await;
+    if ch.is_none() && state.cfg.atc_backend_url != state.cfg.car_backend_url {
+        ch = crate::services::get_grpc_channel(&state.cfg.atc_backend_url).await;
+    }
+    let Some(channel) = ch else {
+        return Ok(false);
+    };
+
+    let mut client =
+        proto_defination::mission::mission_service_client::MissionServiceClient::new(channel);
+    let resp = tokio::time::timeout(
+        Duration::from_millis(2500),
+        client.get_mission_coverage(tonic::Request::new(
+            proto_defination::mission::GetMissionCoverageRequest {
+                mission_id,
+                since_updated_ms,
+            },
+        )),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("get_mission_coverage timed out"))??
+    .into_inner();
+
+    if !resp.has_coverage || resp.unchanged || resp.coverage_geojson.is_empty() {
+        return Ok(false);
+    }
+
+    let geom_val: Value = serde_json::from_str(&resp.coverage_geojson).unwrap_or(Value::Null);
+    if geom_val.is_null() {
+        return Ok(false);
+    }
+
+    sqlx::query(
+        r#"
+        INSERT INTO "MissionCoverage" ("missionId", "coverageGeoJson", "coveredAreaSqM", "processedFrames", "lastUpdatedMs", "updatedAt")
+        VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+        ON CONFLICT("missionId") DO UPDATE SET
+            "coverageGeoJson" = excluded."coverageGeoJson",
+            "coveredAreaSqM" = excluded."coveredAreaSqM",
+            "processedFrames" = excluded."processedFrames",
+            "lastUpdatedMs" = excluded."lastUpdatedMs",
+            "updatedAt" = excluded."updatedAt"
+        "#,
+    )
+    .bind(mission_id)
+    .bind(&resp.coverage_geojson)
+    .bind(resp.covered_area_sq_m)
+    .bind(resp.processed_frames)
+    .bind(resp.last_updated_ms)
+    .execute(&state.db)
+    .await?;
+
+    state.emit_gui(
+        "coverage_updated",
+        &json!({
+            "missionId": mission_id.to_string(),
+            "coverageGeometry": geom_val,
+            "coveredAreaSqM": resp.covered_area_sq_m,
+            "processedFrames": resp.processed_frames,
+            "lastUpdated": resp.last_updated_ms,
+        }),
+    );
+
+    Ok(true)
+}
+
+/// Periodically syncs merged coverage polygons for the active mission from
+/// Car/ATC into local SQLite at a gentle 2s cadence.
+pub fn spawn_coverage_sync_service(state: AppState) {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_millis(2000));
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let active_id: Option<i64> = sqlx::query_scalar(
+                r#"SELECT "id" FROM "Mission" WHERE "status" = 'ACTIVE' ORDER BY "id" DESC LIMIT 1"#,
+            )
+            .fetch_optional(&state.db)
+            .await
+            .unwrap_or(None);
+
+            if let Some(mid) = active_id {
+                if let Err(e) = sync_mission_coverage_once(&state, mid).await {
+                    tracing::debug!("coverage sync tick skipped: {e}");
+                }
+            }
+        }
+    });
+}

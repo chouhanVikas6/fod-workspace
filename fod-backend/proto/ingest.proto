@@ -4,6 +4,7 @@ package zoid.ingest;
 service IngestService {
     rpc StreamDetections (stream DetectionBatch) returns (stream IngestAck);
     rpc StreamTelemetry (stream TelemetryFrame) returns (TelemetrySummary);
+    rpc IngestCoveragePolygons (CoveragePolygonBatch) returns (CoverageIngestAck);
 }
 
 message DetectionBatch {
@@ -89,4 +90,34 @@ message PcHealth {
 
 message TelemetrySummary {
     uint64 frames_received = 1;
+}
+
+message GeoCoord {
+    double lon = 1;
+    double lat = 2;
+}
+
+message CameraCoveragePolygon {
+    string frame_id = 1;
+    string cam_id = 2;
+    int64 captured_at_ms = 3;
+    repeated GeoCoord ring = 4;
+}
+
+message CoveragePolygonBatch {
+    string producer_id = 1;
+    uint64 batch_seq = 2;
+    int64 mission_id = 3;
+    repeated CameraCoveragePolygon polygons = 4;
+}
+
+message CoverageIngestAck {
+    uint64 batch_seq = 1;
+    int64 mission_id = 2;
+    uint32 accepted = 3;
+    uint32 duplicates = 4;
+    uint32 rejected = 5;
+    double covered_area_sq_m = 6;
+    int64 processed_frames = 7;
+    IngestStatus status = 8;
 }

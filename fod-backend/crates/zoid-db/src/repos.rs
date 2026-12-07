@@ -1,8 +1,8 @@
 use crate::Db;
 use crate::models::{
     AppliedCommandRow, ChangeLogRow, ClearedFodRow, FleetStoragePolicy, FodGroupActionRow,
-    FodGroupRow, FodGroupStatus, FodRow, GroupWrite, MissionRow, MissionScanStatus, MissionStatus,
-    MissionTemplateRow, UserRole, UserRow,
+    FodGroupRow, FodGroupStatus, FodRow, GroupWrite, MissionCoverageRow, MissionRow,
+    MissionScanStatus, MissionStatus, MissionTemplateRow, UserRole, UserRow,
 };
 use uuid::Uuid;
 use zoid_core::{Result, ZoidError};
@@ -1790,5 +1790,88 @@ impl Db {
             .await?;
 
         Ok((restored_mission, groups.len(), fods.len(), restored_frames))
+    }
+
+    // ----------------- Mission Coverage Queries -----------------
+
+    pub async fn get_mission_coverage(&self, mission_id: i64) -> Result<Option<MissionCoverageRow>> {
+        sqlx::query_as::<_, MissionCoverageRow>(
+            "SELECT * FROM mission_coverage WHERE mission_id = $1",
+        )
+        .bind(mission_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err)
+    }
+
+    pub async fn insert_coverage_frame_ids(
+        &self,
+        mission_id: i64,
+        frames: &[(String, Option<String>, i64)],
+    ) -> Result<std::collections::HashSet<String>> {
+        let mut inserted = std::collections::HashSet::with_capacity(frames.len());
+        if frames.is_empty() {
+            return Ok(inserted);
+        }
+
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
+        for (frame_id, cam_id, captured_at_ms) in frames {
+            let row: Option<String> = sqlx::query_scalar(
+                r#"
+                INSERT INTO coverage_frame_footprints (mission_id, frame_id, cam_id, captured_at_ms)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (mission_id, frame_id) DO NOTHING
+                RETURNING frame_id
+                "#,
+            )
+            .bind(mission_id)
+            .bind(frame_id)
+            .bind(cam_id)
+            .bind(*captured_at_ms)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            if let Some(id) = row {
+                inserted.insert(id);
+            }
+        }
+        tx.commit().await.map_err(db_err)?;
+        Ok(inserted)
+    }
+
+    pub async fn upsert_mission_coverage(&self, row: &MissionCoverageRow) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO mission_coverage (
+                mission_id, coverage_geojson, covered_area_sq_m, processed_frames,
+                origin_lat, origin_lon, cell_size_m, cells_json, last_updated_ms, updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+            ON CONFLICT (mission_id) DO UPDATE SET
+                coverage_geojson = EXCLUDED.coverage_geojson,
+                covered_area_sq_m = EXCLUDED.covered_area_sq_m,
+                processed_frames = EXCLUDED.processed_frames,
+                origin_lat = EXCLUDED.origin_lat,
+                origin_lon = EXCLUDED.origin_lon,
+                cell_size_m = EXCLUDED.cell_size_m,
+                cells_json = EXCLUDED.cells_json,
+                last_updated_ms = EXCLUDED.last_updated_ms,
+                updated_at = now()
+            "#,
+        )
+        .bind(row.mission_id)
+        .bind(&row.coverage_geojson)
+        .bind(row.covered_area_sq_m)
+        .bind(row.processed_frames)
+        .bind(row.origin_lat)
+        .bind(row.origin_lon)
+        .bind(row.cell_size_m)
+        .bind(&row.cells_json)
+        .bind(row.last_updated_ms)
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(())
     }
 }

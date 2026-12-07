@@ -494,6 +494,52 @@ pub fn default_cameras() -> Vec<CameraConfig> {
     cams
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoverageSimConfig {
+    pub enabled: bool,
+    pub num_cameras: u32,
+    pub grid_width_m: f64,
+    pub grid_length_m: f64,
+    pub capture_hz: f64,
+    pub forward_offset_m: f64,
+}
+
+impl Default for CoverageSimConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            num_cameras: 4,
+            grid_width_m: 1.0,
+            grid_length_m: 1.0,
+            capture_hz: 2.0,
+            forward_offset_m: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeneratedCameraFootprint {
+    pub cam_id: String,
+    pub frame_id: String,
+    pub ring: Vec<[f64; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CoverageSimTelemetry {
+    pub active_mission_id: i64,
+    pub batches_sent: u64,
+    pub polygons_sent: u64,
+    pub polygons_accepted: u64,
+    pub polygons_duplicate: u64,
+    pub polygons_rejected: u64,
+    pub covered_area_sq_m: f64,
+    pub processed_frames: i64,
+    pub last_status: String,
+    pub last_error: Option<String>,
+    pub last_updated_ms: i64,
+    pub last_batch_footprints: Vec<GeneratedCameraFootprint>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

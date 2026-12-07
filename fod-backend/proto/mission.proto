@@ -19,6 +19,7 @@ service MissionService {
     rpc ImportMissionArchive (stream ArchiveChunk) returns (ImportMissionArchiveResponse);
     rpc GetStorageOverview (GetStorageOverviewRequest) returns (StorageOverviewResponse);
     rpc UpdateStoragePolicy (StoragePolicyConfig) returns (StoragePolicyConfig);
+    rpc GetMissionCoverage (GetMissionCoverageRequest) returns (MissionCoverageResponse);
 }
 
 message MissionDetail {
@@ -228,4 +229,19 @@ message StorageOverviewResponse {
     NodeDiskInfo car_disk = 2;
     repeated MissionStorageEntry missions = 3;
     StoragePolicyConfig policy = 4;
+}
+
+message GetMissionCoverageRequest {
+    int64 mission_id = 1;
+    int64 since_updated_ms = 2;
+}
+
+message MissionCoverageResponse {
+    int64 mission_id = 1;
+    bool has_coverage = 2;
+    bool unchanged = 3;
+    string coverage_geojson = 4;
+    double covered_area_sq_m = 5;
+    int64 processed_frames = 6;
+    int64 last_updated_ms = 7;
 }

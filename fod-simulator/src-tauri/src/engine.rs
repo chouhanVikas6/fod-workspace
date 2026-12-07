@@ -3,13 +3,15 @@ use crate::grpc_client::{CumulativeCounters, DeviceConnection, GrpcClientManager
 use crate::image_feeder::ImageFeeder;
 use crate::models::{
     default_cameras, device_identity, CameraConfig, CommandLogEntry, CompiledRoutePreview,
-    CustomPayloadConfig, DeviceStreamStatus, HealthConfig, LocationConfig, LoopMode,
-    RandomizationConfig, SimulatorConfig, SimulatorTelemetry,
+    CoverageSimConfig, CoverageSimTelemetry, CustomPayloadConfig, DeviceStreamStatus,
+    GeneratedCameraFootprint, HealthConfig, LocationConfig, LoopMode, RandomizationConfig,
+    SimulatorConfig, SimulatorTelemetry,
 };
 use futures::future::{join_all, try_join_all};
 use proto_defination::ingest::{
-    telemetry_frame::Kind, CameraHealth, CameraHealthBatch, CarData, Detection, DetectionBatch,
-    GpsFix, PcHealth, TelemetryFrame,
+    telemetry_frame::Kind, CameraCoveragePolygon, CameraHealth, CameraHealthBatch, CarData,
+    CoveragePolygonBatch, Detection, DetectionBatch, GeoCoord, GpsFix, IngestStatus, PcHealth,
+    TelemetryFrame,
 };
 use proto_defination::mission_control::mission_control_service_client::MissionControlServiceClient;
 use proto_defination::mission_control::{MissionEvent, MissionSubscriptionRequest};
@@ -171,6 +173,8 @@ pub struct SimulatorEngine {
     pub health_config: Arc<RwLock<HealthConfig>>,
     pub random_config: Arc<RwLock<RandomizationConfig>>,
     pub custom_config: Arc<RwLock<CustomPayloadConfig>>,
+    pub coverage_config: Arc<RwLock<CoverageSimConfig>>,
+    pub coverage_telemetry: Arc<RwLock<CoverageSimTelemetry>>,
     pub image_feeder: ImageFeeder,
     pub command_logs: Arc<RwLock<Vec<CommandLogEntry>>>,
 
@@ -182,6 +186,8 @@ pub struct SimulatorEngine {
     paused: Arc<AtomicBool>,
     total_sent: Arc<AtomicU64>,
     next_device_cursor: Arc<AtomicU64>,
+    coverage_batch_seq: Arc<AtomicU64>,
+    coverage_channel: Arc<Mutex<Option<(String, tonic::transport::Channel)>>>,
     cumulative: CumulativeCounters,
     grpc_connections: Arc<Mutex<Vec<DeviceConnection>>>,
 }
@@ -364,6 +370,8 @@ impl SimulatorEngine {
             health_config: Arc::new(RwLock::new(HealthConfig::default())),
             random_config: Arc::new(RwLock::new(RandomizationConfig::default())),
             custom_config: Arc::new(RwLock::new(CustomPayloadConfig::default())),
+            coverage_config: Arc::new(RwLock::new(CoverageSimConfig::default())),
+            coverage_telemetry: Arc::new(RwLock::new(CoverageSimTelemetry::default())),
             image_feeder: ImageFeeder::new(),
             command_logs: Arc::new(RwLock::new(Vec::new())),
             path_state: Arc::new(RwLock::new(SimPathState::default())),
@@ -373,6 +381,8 @@ impl SimulatorEngine {
             paused: Arc::new(AtomicBool::new(false)),
             total_sent: Arc::new(AtomicU64::new(0)),
             next_device_cursor: Arc::new(AtomicU64::new(0)),
+            coverage_batch_seq: Arc::new(AtomicU64::new(1)),
+            coverage_channel: Arc::new(Mutex::new(None)),
             cumulative: CumulativeCounters {
                 accepted: Arc::new(AtomicU64::new(0)),
                 rejected: Arc::new(AtomicU64::new(0)),
@@ -468,6 +478,10 @@ impl SimulatorEngine {
         let health_arc = self.health_config.clone();
         let rand_arc = self.random_config.clone();
         let custom_arc = self.custom_config.clone();
+        let cov_cfg_arc = self.coverage_config.clone();
+        let cov_tel_arc = self.coverage_telemetry.clone();
+        let cov_seq_arc = self.coverage_batch_seq.clone();
+        let cov_ch_arc = self.coverage_channel.clone();
         let feeder = self.image_feeder.clone();
         let grpc_lock = self.grpc_connections.clone();
         let total_sent_counter = self.total_sent.clone();
@@ -480,6 +494,8 @@ impl SimulatorEngine {
             let mut last_step_instant = Instant::now();
             let mut last_grpc_telemetry_tick = Instant::now();
             let mut last_ui_telemetry_tick = Instant::now();
+            let mut last_coverage_tick = Instant::now();
+            let mut last_coverage_emit = Instant::now();
             let mut rate_epoch = Instant::now();
             let mut epoch_dispatched: u64 = 0;
             let mut last_target_rate: f64 = -1.0;
@@ -683,6 +699,33 @@ impl SimulatorEngine {
                     }
                 }
 
+                // Per-camera geopolygon coverage stream to Car backend
+                let cov_cfg = cov_cfg_arc.read().await.clone();
+                if cov_cfg.enabled && !is_paused {
+                    let cov_interval = Duration::from_secs_f64(1.0 / cov_cfg.capture_hz.clamp(0.5, 10.0));
+                    if last_coverage_tick.elapsed() >= cov_interval {
+                        last_coverage_tick = Instant::now();
+                        let cams_snapshot = cameras_arc.read().await.clone();
+                        let seq = cov_seq_arc.fetch_add(1, Ordering::Relaxed);
+                        let tel = dispatch_coverage_frame(
+                            &cov_ch_arc,
+                            &cfg.grpc_endpoint,
+                            &cfg.sysid,
+                            cfg.mission_id,
+                            &car_pos,
+                            &cams_snapshot,
+                            &cov_cfg,
+                            seq,
+                            &cov_tel_arc,
+                        )
+                        .await;
+                        if last_coverage_emit.elapsed() >= Duration::from_millis(500) {
+                            last_coverage_emit = Instant::now();
+                            let _ = app.emit("simulator-coverage-telemetry", tel);
+                        }
+                    }
+                }
+
                 // 1 Hz gRPC Telemetry broadcast to backend
                 if last_grpc_telemetry_tick.elapsed() >= Duration::from_secs(1) {
                     last_grpc_telemetry_tick = Instant::now();
@@ -830,6 +873,51 @@ impl SimulatorEngine {
         };
 
         let _ = self.app_handle.emit("simulator-telemetry", telemetry_ui);
+    }
+
+    pub async fn send_single_coverage_frame(&self) -> CoverageSimTelemetry {
+        let cfg = self.config.read().await.clone();
+        let cov_cfg = self.coverage_config.read().await.clone();
+        let cams = self.cameras.read().await.clone();
+        let (car_pos, _) = self.current_vehicle_position().await;
+        let seq = self.coverage_batch_seq.fetch_add(1, Ordering::Relaxed);
+        let tel = dispatch_coverage_frame(
+            &self.coverage_channel,
+            &cfg.grpc_endpoint,
+            &cfg.sysid,
+            cfg.mission_id,
+            &car_pos,
+            &cams,
+            &cov_cfg,
+            seq,
+            &self.coverage_telemetry,
+        )
+        .await;
+        let _ = self.app_handle.emit("simulator-coverage-telemetry", tel.clone());
+        tel
+    }
+
+    pub async fn step_coverage_forward(&self, meters: f64) -> CoverageSimTelemetry {
+        let geo = self.get_geo_engine().await;
+        let step_m = meters.clamp(0.1, 100.0);
+        {
+            let mut ps = self.path_state.write().await;
+            let cur_pos = geo.sample_at_distance(ps.distance_m, ps.sim_time_secs, ps.direction_forward);
+            let speed_ms = ((cur_pos.speed_kmh * 1000.0) / 3600.0).max(0.1);
+            let dt = step_m / speed_ms;
+            let _ = advance_path_state(&mut ps, &geo, dt);
+        }
+        self.emit_current_telemetry().await;
+        self.send_single_coverage_frame().await
+    }
+
+    pub async fn reset_coverage_sim_stats(&self) -> CoverageSimTelemetry {
+        let mut tel = self.coverage_telemetry.write().await;
+        *tel = CoverageSimTelemetry::default();
+        let out = tel.clone();
+        drop(tel);
+        let _ = self.app_handle.emit("simulator-coverage-telemetry", out.clone());
+        out
     }
 
     pub async fn send_immediate_telemetry(&self) {
@@ -1419,4 +1507,148 @@ impl SimulatorEngine {
             }
         });
     }
+}
+
+pub fn build_camera_grid_polygons(
+    car_pos: &VehiclePosition,
+    cameras: &[CameraConfig],
+    cov_cfg: &CoverageSimConfig,
+    batch_seq: u64,
+    now_ms: i64,
+) -> (Vec<CameraCoveragePolygon>, Vec<GeneratedCameraFootprint>) {
+    let n = cov_cfg.num_cameras.clamp(1, 26);
+    let w = cov_cfg.grid_width_m.clamp(0.25, 10.0);
+    let len = cov_cfg.grid_length_m.clamp(0.25, 10.0);
+    let total_width = (n as f64) * w;
+    let fwd_back = cov_cfg.forward_offset_m - len / 2.0;
+    let fwd_front = cov_cfg.forward_offset_m + len / 2.0;
+
+    let mut protos = Vec::with_capacity(n as usize);
+    let mut footprints = Vec::with_capacity(n as usize);
+
+    for i in 0..n {
+        let lat_left = -total_width / 2.0 + (i as f64) * w;
+        let lat_right = lat_left + w;
+
+        let c1 = GeoEngine::offset_coordinate(
+            car_pos.lat,
+            car_pos.lon,
+            car_pos.heading_deg,
+            lat_left,
+            fwd_front,
+        );
+        let c2 = GeoEngine::offset_coordinate(
+            car_pos.lat,
+            car_pos.lon,
+            car_pos.heading_deg,
+            lat_right,
+            fwd_front,
+        );
+        let c3 = GeoEngine::offset_coordinate(
+            car_pos.lat,
+            car_pos.lon,
+            car_pos.heading_deg,
+            lat_right,
+            fwd_back,
+        );
+        let c4 = GeoEngine::offset_coordinate(
+            car_pos.lat,
+            car_pos.lon,
+            car_pos.heading_deg,
+            lat_left,
+            fwd_back,
+        );
+
+        let cam_id = cameras
+            .get(i as usize)
+            .map(|c| c.cam_id.clone())
+            .unwrap_or_else(|| format!("cam_{:02}", i));
+        let frame_id = format!("sim-cov-{}-{}-{}", batch_seq, cam_id, now_ms);
+
+        let ring_arr = vec![
+            [c1.1, c1.0],
+            [c2.1, c2.0],
+            [c3.1, c3.0],
+            [c4.1, c4.0],
+            [c1.1, c1.0],
+        ];
+        let ring_proto = ring_arr
+            .iter()
+            .map(|&[lon, lat]| GeoCoord { lon, lat })
+            .collect();
+
+        protos.push(CameraCoveragePolygon {
+            frame_id: frame_id.clone(),
+            cam_id: cam_id.clone(),
+            captured_at_ms: now_ms,
+            ring: ring_proto,
+        });
+        footprints.push(GeneratedCameraFootprint {
+            cam_id,
+            frame_id,
+            ring: ring_arr,
+        });
+    }
+
+    (protos, footprints)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_coverage_frame(
+    channel_cache: &Arc<Mutex<Option<(String, tonic::transport::Channel)>>>,
+    endpoint: &str,
+    sysid: &str,
+    _mission_id: i64,
+    car_pos: &VehiclePosition,
+    cameras: &[CameraConfig],
+    cov_cfg: &CoverageSimConfig,
+    batch_seq: u64,
+    telemetry_arc: &Arc<RwLock<CoverageSimTelemetry>>,
+) -> CoverageSimTelemetry {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let (polygons, footprints) =
+        build_camera_grid_polygons(car_pos, cameras, cov_cfg, batch_seq, now_ms);
+    let sent_count = polygons.len() as u64;
+
+    let batch = CoveragePolygonBatch {
+        producer_id: sysid.to_string(),
+        batch_seq,
+        mission_id: 0,
+        polygons,
+    };
+
+    let res = GrpcClientManager::send_coverage_batch(channel_cache, endpoint, batch).await;
+
+    let mut tel = telemetry_arc.write().await;
+    tel.batches_sent += 1;
+    tel.polygons_sent += sent_count;
+    tel.last_updated_ms = now_ms;
+    tel.last_batch_footprints = footprints;
+
+    match res {
+        Ok(ack) => {
+            tel.active_mission_id = ack.mission_id;
+            tel.polygons_accepted += ack.accepted as u64;
+            tel.polygons_duplicate += ack.duplicates as u64;
+            tel.polygons_rejected += ack.rejected as u64;
+            tel.covered_area_sq_m = ack.covered_area_sq_m;
+            tel.processed_frames = ack.processed_frames;
+            if ack.status == IngestStatus::NoActiveMission as i32 {
+                tel.last_status = "No Active Mission".to_string();
+                tel.last_error = Some("No active mission on Car backend".to_string());
+            } else if ack.status == IngestStatus::RejectedInvalid as i32 {
+                tel.last_status = "Rejected".to_string();
+                tel.last_error = Some("Car backend rejected coverage batch".to_string());
+            } else {
+                tel.last_status = "Committed".to_string();
+                tel.last_error = None;
+            }
+        }
+        Err(err) => {
+            tel.last_status = "Error".to_string();
+            tel.last_error = Some(err);
+        }
+    }
+
+    tel.clone()
 }

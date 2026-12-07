@@ -3,14 +3,14 @@ use proto_defination::mission::mission_service_server::MissionService;
 use proto_defination::mission::{
     ActiveMissionResponse, ArchiveChunk, ColdStoreMissionRequest, ColdStoreMissionResponse,
     DropMissionHotDataRequest, DropMissionHotDataResponse, ExportMissionArchiveRequest,
-    GetActiveMissionRequest, GetStorageOverviewRequest, ImportMissionArchiveResponse,
-    ListMissionTemplatesRequest, ListMissionTemplatesResponse, ListMissionsRequest,
-    ListMissionsResponse, ListMissionsWithStatsRequest, MissionDetail, MissionStatsResponse,
-    MissionStorageEntry, MissionTemplateEntity, MissionWithStats, NodeDiskInfo,
-    RestoreColdMissionRequest, RestoreColdMissionResponse, RetrieveMissionRequest,
-    RetrieveMissionResponse, StorageOverviewResponse, StoragePolicyConfig,
-    SyncMissionTemplatesRequest, SyncMissionTemplatesResponse, UpdateMissionRequest,
-    UpsertMissionTemplateResponse,
+    GetActiveMissionRequest, GetMissionCoverageRequest, GetStorageOverviewRequest,
+    ImportMissionArchiveResponse, ListMissionTemplatesRequest, ListMissionTemplatesResponse,
+    ListMissionsRequest, ListMissionsResponse, ListMissionsWithStatsRequest,
+    MissionCoverageResponse, MissionDetail, MissionStatsResponse, MissionStorageEntry,
+    MissionTemplateEntity, MissionWithStats, NodeDiskInfo, RestoreColdMissionRequest,
+    RestoreColdMissionResponse, RetrieveMissionRequest, RetrieveMissionResponse,
+    StorageOverviewResponse, StoragePolicyConfig, SyncMissionTemplatesRequest,
+    SyncMissionTemplatesResponse, UpdateMissionRequest, UpsertMissionTemplateResponse,
 };
 use proto_defination::replication::{change, Change};
 use std::pin::Pin;
@@ -448,5 +448,51 @@ impl MissionService for MissionServiceImpl {
         Err(Status::permission_denied(
             "Storage policies are managed on the ATC server",
         ))
+    }
+
+    async fn get_mission_coverage(
+        &self,
+        request: Request<GetMissionCoverageRequest>,
+    ) -> Result<Response<MissionCoverageResponse>, Status> {
+        let req = request.into_inner();
+        let row_opt = self
+            .db
+            .get_mission_coverage(req.mission_id)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let Some(row) = row_opt else {
+            return Ok(Response::new(MissionCoverageResponse {
+                mission_id: req.mission_id,
+                has_coverage: false,
+                unchanged: false,
+                coverage_geojson: String::new(),
+                covered_area_sq_m: 0.0,
+                processed_frames: 0,
+                last_updated_ms: 0,
+            }));
+        };
+
+        if req.since_updated_ms > 0 && row.last_updated_ms <= req.since_updated_ms {
+            return Ok(Response::new(MissionCoverageResponse {
+                mission_id: req.mission_id,
+                has_coverage: true,
+                unchanged: true,
+                coverage_geojson: String::new(),
+                covered_area_sq_m: row.covered_area_sq_m,
+                processed_frames: row.processed_frames,
+                last_updated_ms: row.last_updated_ms,
+            }));
+        }
+
+        Ok(Response::new(MissionCoverageResponse {
+            mission_id: req.mission_id,
+            has_coverage: true,
+            unchanged: false,
+            coverage_geojson: row.coverage_geojson,
+            covered_area_sq_m: row.covered_area_sq_m,
+            processed_frames: row.processed_frames,
+            last_updated_ms: row.last_updated_ms,
+        }))
     }
 }

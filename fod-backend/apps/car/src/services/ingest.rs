@@ -1,19 +1,21 @@
+use crate::coverage_merger::CoverageMerger;
 use chrono::{DateTime, Utc};
 use futures::StreamExt;
 use proto_defination::fod_group::FodGroupEntity;
 use proto_defination::ingest::ingest_service_server::IngestService;
 use proto_defination::ingest::{
-    DetectionBatch, IngestAck, IngestStatus, TelemetryFrame, TelemetrySummary,
+    CoverageIngestAck, CoveragePolygonBatch, DetectionBatch, IngestAck, IngestStatus,
+    TelemetryFrame, TelemetrySummary,
 };
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 use tonic::{Request, Response, Status, Streaming};
 use uuid::Uuid;
 use zoid_bite::BiteAggregator;
-use zoid_db::models::FodRow;
 use zoid_db::Db;
+use zoid_db::models::FodRow;
 use zoid_storage::FrameStorage;
 use zoid_tracker::Tracker;
 
@@ -23,6 +25,7 @@ pub struct IngestServiceImpl {
     tracker: Arc<Mutex<Tracker>>,
     bite: Arc<BiteAggregator>,
     group_tx: broadcast::Sender<FodGroupEntity>,
+    coverage_merger: Arc<CoverageMerger>,
 }
 
 impl IngestServiceImpl {
@@ -32,6 +35,7 @@ impl IngestServiceImpl {
         tracker: Arc<Mutex<Tracker>>,
         bite: Arc<BiteAggregator>,
         group_tx: broadcast::Sender<FodGroupEntity>,
+        coverage_merger: Arc<CoverageMerger>,
     ) -> Self {
         Self {
             db,
@@ -39,6 +43,7 @@ impl IngestServiceImpl {
             tracker,
             bite,
             group_tx,
+            coverage_merger,
         }
     }
 }
@@ -251,14 +256,16 @@ impl IngestService for IngestServiceImpl {
                         heading: p.heading,
                         velocity: car.velocity,
                     });
-                    let secondary = car.secondary.map(|s| proto_defination::bite::GpsSensorData {
-                        fix: s.fix,
-                        sd: s.sd,
-                        lat: s.lat,
-                        lon: s.lon,
-                        heading: s.heading,
-                        velocity: car.velocity,
-                    });
+                    let secondary = car
+                        .secondary
+                        .map(|s| proto_defination::bite::GpsSensorData {
+                            fix: s.fix,
+                            sd: s.sd,
+                            lat: s.lat,
+                            lon: s.lon,
+                            heading: s.heading,
+                            velocity: car.velocity,
+                        });
                     self.bite.update_car_data(primary, secondary).await;
                 }
                 Some(proto_defination::ingest::telemetry_frame::Kind::Pc(pc)) => {
@@ -280,6 +287,138 @@ impl IngestService for IngestServiceImpl {
 
         Ok(Response::new(TelemetrySummary {
             frames_received: count,
+        }))
+    }
+
+    async fn ingest_coverage_polygons(
+        &self,
+        request: Request<CoveragePolygonBatch>,
+    ) -> Result<Response<CoverageIngestAck>, Status> {
+        let batch = request.into_inner();
+        let batch_seq = batch.batch_seq;
+
+        let mission_opt = if batch.mission_id > 0 {
+            match self.db.get_mission(batch.mission_id).await {
+                Ok(Some(m)) => Ok(Some(m)),
+                Ok(None) => self.db.get_active_mission().await,
+                Err(e) => Err(e),
+            }
+        } else {
+            self.db.get_active_mission().await
+        };
+
+        let mission = match mission_opt {
+            Ok(Some(m)) => m,
+            Ok(None) => {
+                tracing::warn!(
+                    batch_seq,
+                    requested_mission_id = batch.mission_id,
+                    "Coverage batch rejected: no active mission found"
+                );
+                return Ok(Response::new(CoverageIngestAck {
+                    batch_seq,
+                    mission_id: batch.mission_id,
+                    accepted: 0,
+                    duplicates: 0,
+                    rejected: batch.polygons.len() as u32,
+                    covered_area_sq_m: 0.0,
+                    processed_frames: 0,
+                    status: IngestStatus::NoActiveMission as i32,
+                }));
+            }
+            Err(e) => {
+                tracing::error!("Failed to resolve mission for coverage ingest: {e}");
+                return Ok(Response::new(CoverageIngestAck {
+                    batch_seq,
+                    mission_id: batch.mission_id,
+                    accepted: 0,
+                    duplicates: 0,
+                    rejected: batch.polygons.len() as u32,
+                    covered_area_sq_m: 0.0,
+                    processed_frames: 0,
+                    status: IngestStatus::RejectedInvalid as i32,
+                }));
+            }
+        };
+
+        let mission_id = mission.id;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+
+        if let Ok(Some(existing)) = self.db.get_mission_coverage(mission_id).await {
+            self.coverage_merger.hydrate_if_missing(&existing).await;
+        }
+
+        let mut frame_meta: Vec<(String, Option<String>, i64)> =
+            Vec::with_capacity(batch.polygons.len());
+        let mut valid_inputs: Vec<(String, Vec<(f64, f64)>)> =
+            Vec::with_capacity(batch.polygons.len());
+        let mut invalid_count = 0u32;
+
+        for poly in batch.polygons {
+            let frame_id = poly.frame_id.trim().to_string();
+            if frame_id.is_empty() || poly.ring.len() < 3 {
+                invalid_count += 1;
+                continue;
+            }
+            let cam_id = if poly.cam_id.trim().is_empty() {
+                None
+            } else {
+                Some(poly.cam_id)
+            };
+            let ts = if poly.captured_at_ms > 0 {
+                poly.captured_at_ms
+            } else {
+                now_ms
+            };
+            let ring: Vec<(f64, f64)> = poly.ring.into_iter().map(|c| (c.lon, c.lat)).collect();
+            frame_meta.push((frame_id.clone(), cam_id, ts));
+            valid_inputs.push((frame_id, ring));
+        }
+
+        let inserted_ids = self
+            .db
+            .insert_coverage_frame_ids(mission_id, &frame_meta)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let mut dup_count = 0u32;
+        let mut new_rings: Vec<Vec<(f64, f64)>> = Vec::with_capacity(valid_inputs.len());
+        for (fid, ring) in valid_inputs {
+            if inserted_ids.contains(&fid) {
+                new_rings.push(ring);
+            } else {
+                dup_count += 1;
+            }
+        }
+
+        let outcome = self
+            .coverage_merger
+            .merge_batch(mission_id, &new_rings, now_ms)
+            .await;
+
+        if outcome.accepted_polygons > 0 {
+            self.db
+                .upsert_mission_coverage(&outcome.row)
+                .await
+                .map_err(|e| Status::internal(e.to_string()))?;
+            tracing::info!(
+                mission_id,
+                accepted = outcome.accepted_polygons,
+                covered_area_sq_m = outcome.row.covered_area_sq_m,
+                processed_frames = outcome.row.processed_frames,
+                "Merged coverage polygons"
+            );
+        }
+
+        Ok(Response::new(CoverageIngestAck {
+            batch_seq,
+            mission_id,
+            accepted: outcome.accepted_polygons,
+            duplicates: dup_count,
+            rejected: invalid_count + outcome.rejected_polygons,
+            covered_area_sq_m: outcome.row.covered_area_sq_m,
+            processed_frames: outcome.row.processed_frames,
+            status: IngestStatus::Committed as i32,
         }))
     }
 }

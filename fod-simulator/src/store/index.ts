@@ -181,6 +181,36 @@ export interface ImageFolderItem {
   thumbnail_base64: string;
 }
 
+export interface CoverageSimConfig {
+  enabled: boolean;
+  num_cameras: number;
+  grid_width_m: number;
+  grid_length_m: number;
+  capture_hz: number;
+  forward_offset_m: number;
+}
+
+export interface GeneratedCameraFootprint {
+  cam_id: string;
+  frame_id: string;
+  ring: [number, number][];
+}
+
+export interface CoverageSimTelemetry {
+  active_mission_id: number;
+  batches_sent: number;
+  polygons_sent: number;
+  polygons_accepted: number;
+  polygons_duplicate: number;
+  polygons_rejected: number;
+  covered_area_sq_m: number;
+  processed_frames: number;
+  last_status: string;
+  last_error: string | null;
+  last_updated_ms: number;
+  last_batch_footprints: GeneratedCameraFootprint[];
+}
+
 export interface FullStateResponse {
   config: SimulatorConfig;
   cameras: CameraConfig[];
@@ -205,7 +235,10 @@ interface SimulatorStore {
   commandLogs: CommandLogEntry[];
   folderImages: ImageFolderItem[];
   currentFolderPath: string;
-  activeTab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom';
+  activeTab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage';
+  coverageConfig: CoverageSimConfig;
+  coverageTelemetry: CoverageSimTelemetry;
+  coverageBusy: boolean;
   grpcConnected: boolean | null;
   loading: boolean;
   error: string | null;
@@ -213,7 +246,12 @@ interface SimulatorStore {
 
   // Actions
   toggleTheme: () => void;
-  setActiveTab: (tab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom') => void;
+  setActiveTab: (tab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage') => void;
+  loadCoverageState: () => Promise<void>;
+  updateCoverageConfig: (patch: Partial<CoverageSimConfig>) => Promise<void>;
+  sendSingleCoverageFrame: () => Promise<void>;
+  stepCoverageForward: (meters: number) => Promise<void>;
+  resetCoverageSimStats: () => Promise<void>;
   loadInitialState: () => Promise<void>;
   setupListeners: () => Promise<() => void>;
 
@@ -344,6 +382,29 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   folderImages: [],
   currentFolderPath: '',
   activeTab: 'throughput',
+  coverageConfig: {
+    enabled: true,
+    num_cameras: 4,
+    grid_width_m: 1.0,
+    grid_length_m: 1.0,
+    capture_hz: 2.0,
+    forward_offset_m: 0.0,
+  },
+  coverageTelemetry: {
+    active_mission_id: 0,
+    batches_sent: 0,
+    polygons_sent: 0,
+    polygons_accepted: 0,
+    polygons_duplicate: 0,
+    polygons_rejected: 0,
+    covered_area_sq_m: 0,
+    processed_frames: 0,
+    last_status: 'Idle',
+    last_error: null,
+    last_updated_ms: 0,
+    last_batch_footprints: [],
+  },
+  coverageBusy: false,
   grpcConnected: null,
   loading: false,
   error: null,
@@ -420,6 +481,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
         commandLogs: full.command_logs || [],
         loading: false,
       });
+      await get().loadCoverageState();
     } catch (err: unknown) {
       console.error('Failed to load initial state:', err);
       set({ loading: false, error: String(err) });
@@ -453,10 +515,15 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
       }));
     });
 
+    const unlistenCoverage = await listen<CoverageSimTelemetry>('simulator-coverage-telemetry', (event) => {
+      set({ coverageTelemetry: event.payload });
+    });
+
     return () => {
       unlistenTelemetry();
       unlistenCommands();
       unlistenQuota();
+      unlistenCoverage();
     };
   },
 
@@ -630,5 +697,53 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
 
   clearCommandLogs: () => {
     set({ commandLogs: [] });
+  },
+
+  loadCoverageState: async () => {
+    try {
+      const [cfg, tel] = await invoke<[CoverageSimConfig, CoverageSimTelemetry]>('get_coverage_state');
+      set({ coverageConfig: cfg, coverageTelemetry: tel });
+    } catch (err: unknown) {
+      console.warn('Failed to load coverage state:', err);
+    }
+  },
+
+  updateCoverageConfig: async (patch) => {
+    const updated = { ...get().coverageConfig, ...patch };
+    set({ coverageConfig: updated });
+    try {
+      await invoke('update_coverage_config', { coverage: updated });
+    } catch (err: unknown) {
+      set({ error: String(err) });
+    }
+  },
+
+  sendSingleCoverageFrame: async () => {
+    try {
+      set({ coverageBusy: true, error: null });
+      const tel = await invoke<CoverageSimTelemetry>('send_single_coverage_frame');
+      set({ coverageTelemetry: tel, coverageBusy: false });
+    } catch (err: unknown) {
+      set({ coverageBusy: false, error: String(err) });
+    }
+  },
+
+  stepCoverageForward: async (meters: number) => {
+    try {
+      set({ coverageBusy: true, error: null });
+      const tel = await invoke<CoverageSimTelemetry>('step_coverage_forward', { meters });
+      set({ coverageTelemetry: tel, coverageBusy: false });
+    } catch (err: unknown) {
+      set({ coverageBusy: false, error: String(err) });
+    }
+  },
+
+  resetCoverageSimStats: async () => {
+    try {
+      const tel = await invoke<CoverageSimTelemetry>('reset_coverage_sim_stats');
+      set({ coverageTelemetry: tel });
+    } catch (err: unknown) {
+      set({ error: String(err) });
+    }
   },
 }));

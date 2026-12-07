@@ -1790,6 +1790,12 @@ async fn mission_coverage(
         return err_json(StatusCode::BAD_REQUEST, json!({ "error": "Invalid mission ID" }));
     };
 
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_millis(1200),
+        crate::scheduler::sync_mission_coverage_once(&s, mission_id),
+    )
+    .await;
+
     let row = sqlx::query(
         r#"SELECT "coverageGeoJson", "coveredAreaSqM", "processedFrames", "lastUpdatedMs" FROM "MissionCoverage" WHERE "missionId" = ?1"#,
     )

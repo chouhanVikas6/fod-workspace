@@ -243,6 +243,8 @@ dependencies = [
  "grpc-core",
  "prost",
  "proto-defination",
+ "serde",
+ "serde_json",
  "sha2",
  "tokio",
  "tokio-stream",

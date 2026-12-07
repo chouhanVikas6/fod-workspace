@@ -836,6 +836,7 @@ pub fn run() {
                 rtk_reader::spawn(st.clone());
                 scheduler::spawn_primary_schedular(st.clone());
                 scheduler::spawn_sync_service(st.clone());
+                scheduler::spawn_coverage_sync_service(st.clone());
                 scheduler::spawn_user_sync_service(st.clone());
                 scheduler::spawn_desktop_auto_storage_daemon(st);
             });

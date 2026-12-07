@@ -169,9 +169,19 @@ const useSocket = (eventHandlers: { [eventName: string]: EventHandler } = EMPTY_
       void handleIncomingCameraFrame(payload, missionRef.current?.missionNumber);
     };
 
+    const handleCoverageUpdated = (payload: any) => {
+      if (!payload) return;
+      const currentMissionId = missionRef.current?.missionNumber;
+      if (currentMissionId && payload.missionId && String(currentMissionId) !== String(payload.missionId)) {
+        return;
+      }
+      coverageService.applySyncedCoverage(payload);
+    };
+
     socketClient.addEventHandler('fod', handleFod);
     socketClient.addEventHandler('camera_frame', handleCameraFrame);
     socketClient.addEventHandler('camera_footprint', handleCameraFrame);
+    socketClient.addEventHandler('coverage_updated', handleCoverageUpdated);
     socketClient.addEventHandler('health', handleSystemHealth);
     socketClient.addEventHandler('diffMissionNumber', handleServerError);
     socketClient.addEventHandler('connect', handleConnect);
@@ -184,13 +194,16 @@ const useSocket = (eventHandlers: { [eventName: string]: EventHandler } = EMPTY_
       if (timeout) clearTimeout(timeout);
       if (fodFlushTimer !== null) clearTimeout(fodFlushTimer);
       pendingFodMap.clear();
-      ['connect', 'disconnect', 'fod', 'camera_frame', 'camera_footprint', 'health', 'diffMissionNumber', 'update'].forEach(event => socketClient.removeEventHandler(event));
+      ['connect', 'disconnect', 'fod', 'camera_frame', 'camera_footprint', 'coverage_updated', 'health', 'diffMissionNumber', 'update'].forEach(event => socketClient.removeEventHandler(event));
     };
   }, [dispatch, eventHandlers]);
 
   useEffect(() => {
     if (missionState?.missionNumber) {
-      void coverageService.loadMissionCoverage(missionState.missionNumber);
+      coverageService.startCoverageRefresh(missionState.missionNumber);
+      return () => {
+        coverageService.stopCoverageRefresh();
+      };
     } else {
       void coverageService.reset();
     }

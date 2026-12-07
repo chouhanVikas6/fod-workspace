@@ -15,8 +15,10 @@ use tokio::sync::{Mutex, broadcast};
 use tonic::transport::Server;
 use tracing_subscriber::EnvFilter;
 
+mod coverage_merger;
 mod services;
 
+use coverage_merger::CoverageMerger;
 use services::{
     BiteServiceImpl, ClearedFodServiceImpl, FodGroupServiceImpl, FodServiceImpl, ImageServiceImpl,
     IngestServiceImpl, MissionControlServiceImpl, MissionServiceImpl, ReplicationServiceImpl,
@@ -72,6 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     let tracker = Arc::new(Mutex::new(Tracker::new(0, 60_000, 5.0, 15)));
     let bite = Arc::new(BiteAggregator::new());
+    let coverage_merger = Arc::new(CoverageMerger::new());
 
     // Optional RTK Rover NTRIP Bridge (ATC NTRIP caster -> Car rover GNSS serial port)
     let rtk_rover_cfg = zoid_rtk::NtripClientConfig::from_env();
@@ -121,6 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracker.clone(),
         bite.clone(),
         group_tx.clone(),
+        coverage_merger.clone(),
     );
     let replication_svc = ReplicationServiceImpl::new(
         db.clone(),

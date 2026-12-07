@@ -7,9 +7,9 @@ mod models;
 use engine::{resolve_local_tiles_dir, SimulatorEngine};
 use grpc_client::GrpcClientManager;
 use models::{
-    CameraConfig, CommandLogEntry, CompiledRoutePreview, CustomPayloadConfig, FullStateResponse,
-    HealthConfig, ImageFolderItem, LocalTilesInfo, LocationConfig, RandomizationConfig,
-    SimulatorConfig,
+    CameraConfig, CommandLogEntry, CompiledRoutePreview, CoverageSimConfig, CoverageSimTelemetry,
+    CustomPayloadConfig, FullStateResponse, HealthConfig, ImageFolderItem, LocalTilesInfo,
+    LocationConfig, RandomizationConfig, SimulatorConfig,
 };
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -188,6 +188,46 @@ async fn test_grpc_connection(endpoint: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn update_coverage_config(
+    engine: State<'_, Arc<SimulatorEngine>>,
+    coverage: CoverageSimConfig,
+) -> Result<(), String> {
+    *engine.coverage_config.write().await = coverage;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_coverage_state(
+    engine: State<'_, Arc<SimulatorEngine>>,
+) -> Result<(CoverageSimConfig, CoverageSimTelemetry), String> {
+    let cfg = engine.coverage_config.read().await.clone();
+    let tel = engine.coverage_telemetry.read().await.clone();
+    Ok((cfg, tel))
+}
+
+#[tauri::command]
+async fn send_single_coverage_frame(
+    engine: State<'_, Arc<SimulatorEngine>>,
+) -> Result<CoverageSimTelemetry, String> {
+    Ok(engine.send_single_coverage_frame().await)
+}
+
+#[tauri::command]
+async fn step_coverage_forward(
+    engine: State<'_, Arc<SimulatorEngine>>,
+    meters: f64,
+) -> Result<CoverageSimTelemetry, String> {
+    Ok(engine.step_coverage_forward(meters).await)
+}
+
+#[tauri::command]
+async fn reset_coverage_sim_stats(
+    engine: State<'_, Arc<SimulatorEngine>>,
+) -> Result<CoverageSimTelemetry, String> {
+    Ok(engine.reset_coverage_sim_stats().await)
+}
+
+#[tauri::command]
 async fn close_splashscreen(window: tauri::Window) {
     if let Some(splashscreen) = window.get_webview_window("splashscreen") {
         let _ = splashscreen.close();
@@ -230,6 +270,11 @@ pub fn run() {
             inject_mock_command,
             get_all_state,
             test_grpc_connection,
+            update_coverage_config,
+            get_coverage_state,
+            send_single_coverage_frame,
+            step_coverage_forward,
+            reset_coverage_sim_stats,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

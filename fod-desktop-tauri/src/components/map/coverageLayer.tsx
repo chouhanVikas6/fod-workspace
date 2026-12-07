@@ -46,89 +46,107 @@ const CoverageLayer = ({ map, geometry: propGeometry }: CoverageLayerProps) => {
   latestGeomRef.current = geometry;
   const latestVisibleRef = useRef<boolean>(showCoverage);
   latestVisibleRef.current = showCoverage;
+  const lastSyncedGeomRef = useRef<CoverageGeometry | null | undefined>(undefined);
+  const lastSyncedVisRef = useRef<string | null>(null);
+
+  const ensureLayersAndSync = useRef((force = false) => {
+    const mapInstance = map.current;
+    if (!mapInstance) return;
+    try {
+      if (!mapInstance.getStyle()) return;
+      const geom = latestGeomRef.current;
+      const visibility = latestVisibleRef.current ? 'visible' : 'none';
+      const existingSource = mapInstance.getSource(SOURCE_ID) as
+        | mapboxgl.GeoJSONSource
+        | undefined;
+
+      if (!existingSource) {
+        mapInstance.addSource(SOURCE_ID, {
+          type: 'geojson',
+          data: toFeatureCollection(geom),
+        });
+        lastSyncedGeomRef.current = geom;
+      } else if (force || geom !== lastSyncedGeomRef.current) {
+        existingSource.setData(toFeatureCollection(geom));
+        lastSyncedGeomRef.current = geom;
+      }
+
+      if (!mapInstance.getLayer(FILL_LAYER_ID)) {
+        mapInstance.addLayer({
+          id: FILL_LAYER_ID,
+          type: 'fill',
+          source: SOURCE_ID,
+          layout: {
+            visibility,
+          },
+          paint: {
+            'fill-color': '#10b981',
+            'fill-opacity': 0.38,
+          },
+        });
+      } else if (force || visibility !== lastSyncedVisRef.current) {
+        mapInstance.setLayoutProperty(FILL_LAYER_ID, 'visibility', visibility);
+      }
+
+      if (!mapInstance.getLayer(OUTLINE_LAYER_ID)) {
+        mapInstance.addLayer({
+          id: OUTLINE_LAYER_ID,
+          type: 'line',
+          source: SOURCE_ID,
+          layout: {
+            visibility,
+          },
+          paint: {
+            'line-color': '#34d399',
+            'line-width': 2.5,
+            'line-opacity': 0.9,
+          },
+        });
+      } else if (force || visibility !== lastSyncedVisRef.current) {
+        mapInstance.setLayoutProperty(OUTLINE_LAYER_ID, 'visibility', visibility);
+      }
+
+      lastSyncedVisRef.current = visibility;
+    } catch (err) {
+      console.debug('[CoverageLayer] Map sync deferred:', err);
+    }
+  });
 
   useEffect(() => {
     const mapInstance = map.current;
     if (!mapInstance) return;
 
-    const ensureLayersAndSync = () => {
+    const onStyleLoad = () => ensureLayersAndSync.current(true);
+    mapInstance.on('styledata', onStyleLoad);
+    mapInstance.on('style.load', onStyleLoad);
+    mapInstance.on('load', onStyleLoad);
+    mapInstance.on('idle', onStyleLoad);
+
+    return () => {
       try {
-        if (!mapInstance.getStyle()) return;
-        const data = toFeatureCollection(latestGeomRef.current);
-        const visibility = latestVisibleRef.current ? 'visible' : 'none';
-        const existingSource = mapInstance.getSource(SOURCE_ID) as
-          | mapboxgl.GeoJSONSource
-          | undefined;
-
-        if (!existingSource) {
-          mapInstance.addSource(SOURCE_ID, {
-            type: 'geojson',
-            data,
-          });
-        } else {
-          existingSource.setData(data);
-        }
-
-        if (!mapInstance.getLayer(FILL_LAYER_ID)) {
-          mapInstance.addLayer({
-            id: FILL_LAYER_ID,
-            type: 'fill',
-            source: SOURCE_ID,
-            layout: {
-              visibility,
-            },
-            paint: {
-              'fill-color': '#10b981',
-              'fill-opacity': 0.28,
-            },
-          });
-        } else {
-          mapInstance.setLayoutProperty(FILL_LAYER_ID, 'visibility', visibility);
-        }
-
-        if (!mapInstance.getLayer(OUTLINE_LAYER_ID)) {
-          mapInstance.addLayer({
-            id: OUTLINE_LAYER_ID,
-            type: 'line',
-            source: SOURCE_ID,
-            layout: {
-              visibility,
-            },
-            paint: {
-              'line-color': '#34d399',
-              'line-width': 2,
-              'line-opacity': 0.9,
-            },
-          });
-        } else {
-          mapInstance.setLayoutProperty(OUTLINE_LAYER_ID, 'visibility', visibility);
-        }
-      } catch (err) {
-        console.debug('[CoverageLayer] Map sync deferred:', err);
-      }
+        mapInstance.off('styledata', onStyleLoad);
+        mapInstance.off('style.load', onStyleLoad);
+        mapInstance.off('load', onStyleLoad);
+        mapInstance.off('idle', onStyleLoad);
+      } catch {}
     };
+  }, [map]);
 
+  useEffect(() => {
+    if (!map.current) return;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
     }
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null;
-      ensureLayersAndSync();
+      ensureLayersAndSync.current(false);
     });
-
-    const onStyleLoad = () => ensureLayersAndSync();
-    mapInstance.on('styledata', onStyleLoad);
-    mapInstance.on('load', onStyleLoad);
 
     return () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      try {
-        mapInstance.off('styledata', onStyleLoad);
-        mapInstance.off('load', onStyleLoad);
-      } catch {}
     };
   }, [map, geometry, showCoverage]);
 

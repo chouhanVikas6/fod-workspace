@@ -1,8 +1,10 @@
 use proto_defination::ingest::ingest_service_client::IngestServiceClient;
-use proto_defination::ingest::{DetectionBatch, TelemetryFrame};
+use proto_defination::ingest::{
+    CoverageIngestAck, CoveragePolygonBatch, DetectionBatch, TelemetryFrame,
+};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Mutex};
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Channel;
 use tonic::Request;
@@ -154,5 +156,57 @@ impl GrpcClientManager {
             batch_seq,
             connected,
         })
+    }
+
+    pub async fn send_coverage_batch(
+        channel_cache: &Arc<Mutex<Option<(String, Channel)>>>,
+        endpoint: &str,
+        batch: CoveragePolygonBatch,
+    ) -> Result<CoverageIngestAck, String> {
+        let cached = {
+            let guard = channel_cache.lock().await;
+            match &*guard {
+                Some((ep, ch)) if ep == endpoint => Some(ch.clone()),
+                _ => None,
+            }
+        };
+
+        let ch = match cached {
+            Some(c) => c,
+            None => {
+                let ep = Channel::from_shared(endpoint.to_string())
+                    .map_err(|e| format!("Invalid URI {}: {}", endpoint, e))?;
+                let c = ep
+                    .connect()
+                    .await
+                    .map_err(|e| format!("Failed to connect to {}: {}", endpoint, e))?;
+                let mut guard = channel_cache.lock().await;
+                *guard = Some((endpoint.to_string(), c.clone()));
+                c
+            }
+        };
+
+        let mut client = IngestServiceClient::new(ch);
+        match client.ingest_coverage_polygons(Request::new(batch.clone())).await {
+            Ok(resp) => Ok(resp.into_inner()),
+            Err(_) => {
+                let ep = Channel::from_shared(endpoint.to_string())
+                    .map_err(|e| format!("Invalid URI {}: {}", endpoint, e))?;
+                let fresh = ep
+                    .connect()
+                    .await
+                    .map_err(|e| format!("Failed to reconnect to {}: {}", endpoint, e))?;
+                {
+                    let mut guard = channel_cache.lock().await;
+                    *guard = Some((endpoint.to_string(), fresh.clone()));
+                }
+                let mut retry_client = IngestServiceClient::new(fresh);
+                retry_client
+                    .ingest_coverage_polygons(Request::new(batch))
+                    .await
+                    .map(|r| r.into_inner())
+                    .map_err(|e| format!("ingest_coverage_polygons error: {}", e))
+            }
+        }
     }
 }

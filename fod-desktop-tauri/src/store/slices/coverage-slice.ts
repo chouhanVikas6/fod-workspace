@@ -6,77 +6,15 @@ import type {
   CoverageWarning,
 } from '@/types/coverage';
 
-// const initialState: CoverageState = {
-//   missionId: null,
-//   processedFrameIds: [],
-//   processedFrames: 0,
-//   coverageGeometry: null,
-//   coveredAreaSqM: 0,
-//   plannedSurveyAreaSqM: null,
-//   lastUpdated: null,
-//   status: 'idle',
-//   lastError: null,
-//   warnings: [],
-// };
-
 const initialState: CoverageState = {
-  missionId: "1795786833930",
-
-  processedFrameIds: [
-    "FRAME-C1-001",
-    "FRAME-C2-001",
-    "FRAME-C3-001",
-    "FRAME-C4-001",
-  ],
-
-  processedFrames: 4,
-
-  coverageGeometry: {
-    type: "MultiPolygon",
-    coordinates: [
-      // C1 footprint (NW of initialCenter)
-      [[
-        [77.37280, 28.51100],
-        [77.37315, 28.51100],
-        [77.37315, 28.51130],
-        [77.37280, 28.51130],
-        [77.37280, 28.51100],
-      ]],
-
-      // C2 footprint (NE of initialCenter)
-      [[
-        [77.37330, 28.51100],
-        [77.37365, 28.51100],
-        [77.37365, 28.51130],
-        [77.37330, 28.51130],
-        [77.37330, 28.51100],
-      ]],
-
-      // C3 footprint (SW of initialCenter)
-      [[
-        [77.37280, 28.51060],
-        [77.37315, 28.51060],
-        [77.37315, 28.51090],
-        [77.37280, 28.51090],
-        [77.37280, 28.51060],
-      ]],
-
-      // C4 footprint (SE of initialCenter)
-      [[
-        [77.37330, 28.51060],
-        [77.37365, 28.51060],
-        [77.37365, 28.51090],
-        [77.37330, 28.51090],
-        [77.37330, 28.51060],
-      ]],
-    ],
-  },
-
-  coveredAreaSqM: 46700,
-  plannedSurveyAreaSqM: 100000,
-
+  missionId: null,
+  processedFrameIds: [],
+  processedFrames: 0,
+  coverageGeometry: null,
+  coveredAreaSqM: 0,
+  plannedSurveyAreaSqM: null,
   lastUpdated: null,
-  status: "idle",
+  status: 'idle',
   lastError: null,
   warnings: [],
 };
@@ -95,14 +33,11 @@ const coverageSlice = createSlice({
     ) => {
       const { missionId, plannedSurveyAreaSqM = null, status = 'awaiting_footprints' } = action.payload;
       if (state.missionId !== missionId) {
-        const keepDemo = state.missionId === 'DEMO-MISSION-001' && state.coverageGeometry !== null;
         state.missionId = missionId;
-        if (!keepDemo) {
-          state.processedFrameIds = [];
-          state.processedFrames = 0;
-          state.coverageGeometry = null;
-          state.coveredAreaSqM = 0;
-        }
+        state.processedFrameIds = [];
+        state.processedFrames = 0;
+        state.coverageGeometry = null;
+        state.coveredAreaSqM = 0;
         state.lastUpdated = null;
         state.lastError = null;
         state.warnings = [];
@@ -124,23 +59,25 @@ const coverageSlice = createSlice({
       }>
     ) => {
       const p = action.payload;
-      state.missionId = p.missionId;
-      if (p.coverageGeometry !== null) {
-        state.coverageGeometry = p.coverageGeometry;
-        state.coveredAreaSqM = p.coveredAreaSqM;
-        state.processedFrames = p.processedFrames;
-        state.processedFrameIds = p.processedFrameIds;
-      } else if (state.coverageGeometry === null) {
-        state.coverageGeometry = initialState.coverageGeometry;
-        state.coveredAreaSqM = initialState.coveredAreaSqM;
-        state.processedFrames = initialState.processedFrames;
-        state.processedFrameIds = initialState.processedFrameIds;
+      if (
+        state.missionId === p.missionId &&
+        state.lastUpdated === p.lastUpdated &&
+        state.processedFrames === p.processedFrames &&
+        state.coverageGeometry !== null &&
+        p.coverageGeometry !== null
+      ) {
+        return;
       }
+      state.missionId = p.missionId;
+      state.coverageGeometry = p.coverageGeometry;
+      state.coveredAreaSqM = p.coveredAreaSqM;
+      state.processedFrames = p.processedFrames;
+      state.processedFrameIds = p.processedFrameIds;
       state.lastUpdated = p.lastUpdated;
       if (p.plannedSurveyAreaSqM !== undefined) {
         state.plannedSurveyAreaSqM = p.plannedSurveyAreaSqM;
       }
-      state.status = state.processedFrames > 0 ? 'ready' : 'awaiting_footprints';
+      state.status = p.processedFrames > 0 ? 'ready' : 'awaiting_footprints';
       state.lastError = null;
     },
 

@@ -35,6 +35,22 @@ class CoverageService {
   private pending = new Map<string, (res: CoverageWorkerResponse) => void>();
   private queue: Promise<void> = Promise.resolve();
 
+  // Throttled / coalesced server-sync state to keep Mapbox rendering smooth
+  private readonly MIN_UI_REFRESH_MS = 1500;
+  private lastUiSyncAt = 0;
+  private lastSyncedKey = '';
+  private pendingSyncPayload: {
+    missionId: string;
+    coverageGeometry: CoverageGeometry | null;
+    coveredAreaSqM: number;
+    processedFrames: number;
+    lastUpdated: number | null;
+  } | null = null;
+  private syncFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshInterval: ReturnType<typeof setInterval> | null = null;
+  private activeRefreshMissionId: string | null = null;
+  private lastPushReceivedAt = 0;
+
   // Fallback in-memory state when Web Worker is unavailable
   private fallbackMissionId: string | null = null;
   private fallbackGeom: CoverageGeometry | null = null;
@@ -195,6 +211,115 @@ class CoverageService {
     return calculatePlannedSurveyAreaSqM(config.map?.boundaryPoints);
   }
 
+  public applySyncedCoverage(payload: {
+    missionId: string | number;
+    coverageGeometry: CoverageGeometry | null;
+    coveredAreaSqM: number;
+    processedFrames: number;
+    lastUpdated: number | null;
+  }): void {
+    if (!payload || payload.missionId == null) return;
+    const idStr = String(payload.missionId);
+    const key = `${idStr}:${payload.lastUpdated ?? 0}:${payload.processedFrames ?? 0}`;
+    if (key === this.lastSyncedKey) return;
+
+    this.lastPushReceivedAt = Date.now();
+    this.pendingSyncPayload = {
+      missionId: idStr,
+      coverageGeometry: payload.coverageGeometry ?? null,
+      coveredAreaSqM: Number(payload.coveredAreaSqM) || 0,
+      processedFrames: Number(payload.processedFrames) || 0,
+      lastUpdated: payload.lastUpdated ?? null,
+    };
+
+    const elapsed = Date.now() - this.lastUiSyncAt;
+    if (elapsed >= this.MIN_UI_REFRESH_MS) {
+      this.flushSyncedCoverage();
+    } else if (this.syncFlushTimer === null) {
+      this.syncFlushTimer = setTimeout(
+        () => this.flushSyncedCoverage(),
+        this.MIN_UI_REFRESH_MS - elapsed
+      );
+    }
+  }
+
+  private flushSyncedCoverage(): void {
+    if (this.syncFlushTimer !== null) {
+      clearTimeout(this.syncFlushTimer);
+      this.syncFlushTimer = null;
+    }
+    const p = this.pendingSyncPayload;
+    this.pendingSyncPayload = null;
+    if (!p) return;
+
+    const currentMissionId = store.getState().Coverage?.missionId;
+    if (currentMissionId && currentMissionId !== p.missionId) return;
+
+    const key = `${p.missionId}:${p.lastUpdated ?? 0}:${p.processedFrames}`;
+    if (key === this.lastSyncedKey) return;
+
+    this.lastSyncedKey = key;
+    this.lastUiSyncAt = Date.now();
+
+    const plannedSurveyAreaSqM = this.getPlannedSurveyAreaSqM();
+    store.dispatch(
+      restoreCoverageState({
+        missionId: p.missionId,
+        coverageGeometry: p.coverageGeometry,
+        coveredAreaSqM: p.coveredAreaSqM,
+        processedFrames: p.processedFrames,
+        processedFrameIds: store.getState().Coverage?.processedFrameIds ?? [],
+        lastUpdated: p.lastUpdated,
+        plannedSurveyAreaSqM,
+      })
+    );
+  }
+
+  public startCoverageRefresh(missionId: string | number): void {
+    const idStr = String(missionId);
+    this.stopCoverageRefresh();
+    this.activeRefreshMissionId = idStr;
+    this.lastSyncedKey = '';
+    void this.loadMissionCoverage(idStr);
+
+    this.refreshInterval = setInterval(async () => {
+      if (this.activeRefreshMissionId !== idStr) return;
+      if (Date.now() - this.lastPushReceivedAt < 3500) return;
+
+      try {
+        const res = await axiosClient({
+          method: 'GET',
+          url: `/api/mission/coverage/${encodeURIComponent(idStr)}`,
+        });
+        const data = res?.data as PersistedCoveragePayload | undefined;
+        if (data?.coverageGeometry) {
+          this.applySyncedCoverage({
+            missionId: idStr,
+            coverageGeometry: data.coverageGeometry,
+            coveredAreaSqM: Number(data.coveredAreaSqM) || 0,
+            processedFrames: Number(data.processedFrames) || 0,
+            lastUpdated: data.lastUpdated ?? null,
+          });
+        }
+      } catch {
+        // Silent fallback: background sync retries automatically
+      }
+    }, 4000);
+  }
+
+  public stopCoverageRefresh(): void {
+    this.activeRefreshMissionId = null;
+    if (this.refreshInterval !== null) {
+      clearInterval(this.refreshInterval);
+      this.refreshInterval = null;
+    }
+    if (this.syncFlushTimer !== null) {
+      clearTimeout(this.syncFlushTimer);
+      this.syncFlushTimer = null;
+    }
+    this.pendingSyncPayload = null;
+  }
+
   public async loadMissionCoverage(missionId: string | number): Promise<void> {
     const idStr = String(missionId);
     const plannedSurveyAreaSqM = this.getPlannedSurveyAreaSqM();
@@ -331,6 +456,8 @@ class CoverageService {
   }
 
   public async reset(): Promise<void> {
+    this.stopCoverageRefresh();
+    this.lastSyncedKey = '';
     await this.sendToWorker({
       type: 'RESET',
       requestId: this.nextReqId(),
