@@ -26,7 +26,8 @@ const coverageSlice = createSlice({
     setCoverageMission: (
       state,
       action: PayloadAction<{
-        missionId: string | null;
+        missionId: string | null;+
+        
         plannedSurveyAreaSqM?: number | null;
         status?: CoverageProcessingStatus;
       }>

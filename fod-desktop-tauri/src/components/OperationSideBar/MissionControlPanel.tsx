@@ -15,7 +15,6 @@ import { toast } from "react-toastify";
 
 import {
   RxHome,
-  RxGear,
   RxBell,
   RxPause,
   RxPlay,
@@ -215,29 +214,6 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
           <RxHome className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           <span className={navLabel}>{t("home")}</span>
         </button>
-
-        {/* 2. SETUP */}
-        <button
-          type="button"
-          onClick={() => {
-            if (isMapOpen) {
-              dispatch(toggle_Mapview());
-            }
-            setTab("setting");
-          }}
-          title="Settings"
-          aria-label="Settings"
-          className={`${navButtonBase} ${
-            tab === "setting" && !isMapOpen
-              ? navButtonActive
-              : navButtonInactive
-          }`}
-        >
-          <RxGear className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-          <span className={navLabel}>{t("setup")}</span>
-        </button>
-
-        <div className={divider} />
 
         {/* 3. ALERTS */}
         <button

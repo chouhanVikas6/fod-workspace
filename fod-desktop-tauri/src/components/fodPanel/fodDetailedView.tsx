@@ -1,11 +1,10 @@
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect, useState, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { RxCross1 } from "react-icons/rx";
-import { HiOutlineCheck } from "react-icons/hi";
+import { HiOutlineCheck, HiOutlineX } from "react-icons/hi";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { BsCamera } from "react-icons/bs";
 import { GiCardPickup } from "react-icons/gi";
-import { MdUndo } from "react-icons/md";
 import { FiltersCheck, sortByFilter } from "@/utils/FiltersCheck";
 import { removeDetailedViewFod } from "@/store/actions/FodDetailedView";
 import {
@@ -197,44 +196,64 @@ const DetailedView = () => {
     return result;
   };
 
-  const fetchNextFodDetailedView = async () => {
-    setfade(true);
+  const switchToFod = (targetFod: any) => {
+    if (!targetFod) {
+      dispatch(reset_DetailedViewFod());
+      return;
+    }
 
-    const nextFod = getNextFod();
-    const listFod = await getAllFrames(nextFod);
+    const targetWithMission = {
+      ...targetFod,
+      missionId: targetFod.missionId ?? missionState.missionNumber,
+    };
+    const initialPoints =
+      Array.isArray(targetWithMission.FodPoints) && targetWithMission.FodPoints.length > 0
+        ? targetWithMission.FodPoints
+        : [targetWithMission];
 
-    if (nextFod) {
-      const updatedFod = { ...nextFod, FodPoints: listFod.data };
+    dispatch(
+      update_DetailViewFod({
+        fod: { ...targetWithMission, FodPoints: initialPoints },
+        isFilteredFod,
+        origin: "initial",
+      }),
+    );
 
-      dispatch(
-        update_DetailViewFod({
-          fod: updatedFod,
-          isFilteredFod,
-          origin: listFod.origin,
-        }),
-      );
-
-      getAllFramesFromServer(nextFod, missionState.missionNumber).then(
-        (res: any) => {
-          const serverFod = { ...nextFod, FodPoints: res.data };
-
+    getAllFrames(targetWithMission)
+      .then((listFod: any) => {
+        if (Array.isArray(listFod?.data) && listFod.data.length > 0) {
           dispatch(
             update_DetailViewFod({
-              fod: serverFod,
+              fod: { ...targetWithMission, FodPoints: listFod.data },
+              isFilteredFod,
+              origin: listFod.origin,
+              onlyIfOpen: true,
+            }),
+          );
+        }
+      })
+      .catch((e: any) => {
+        console.error("Failed to load FOD frames:", e);
+      });
+
+    getAllFramesFromServer(targetWithMission, missionState.missionNumber)
+      .then((res: any) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          dispatch(
+            update_DetailViewFod({
+              fod: { ...targetWithMission, FodPoints: res.data },
               isFilteredFod,
               origin: res.origin,
               onlyIfOpen: true,
             }),
           );
-        },
-      );
-    } else {
-      dispatch(reset_DetailedViewFod());
-    }
+        }
+      })
+      .catch(() => {});
+  };
 
-    setTimeout(() => {
-      setfade(false);
-    }, 200);
+  const fetchNextFodDetailedView = () => {
+    switchToFod(getNextFod());
   };
 
   const getPreviousFod = () => {
@@ -262,44 +281,8 @@ const DetailedView = () => {
     );
   };
 
-  const fetchPreviousFodDetailedView = async () => {
-    setfade(true);
-
-    const prevFod = getPreviousFod();
-    const listFod = await getAllFrames(prevFod);
-
-    if (prevFod) {
-      const updatedFod = { ...prevFod, FodPoints: listFod.data };
-
-      dispatch(
-        update_DetailViewFod({
-          fod: updatedFod,
-          isFilteredFod,
-          origin: listFod.origin,
-        }),
-      );
-
-      getAllFramesFromServer(prevFod, missionState.missionNumber).then(
-        (res: any) => {
-          const serverFod = { ...prevFod, FodPoints: res.data };
-
-          dispatch(
-            update_DetailViewFod({
-              fod: serverFod,
-              isFilteredFod,
-              origin: res.origin,
-              onlyIfOpen: true,
-            }),
-          );
-        },
-      );
-    } else {
-      dispatch(reset_DetailedViewFod());
-    }
-
-    setTimeout(() => {
-      setfade(false);
-    }, 200);
+  const fetchPreviousFodDetailedView = () => {
+    switchToFod(getPreviousFod());
   };
 
   const handleAccept = async () => {
@@ -316,83 +299,17 @@ const DetailedView = () => {
       );
     }
 
-    const nextFod = getNextFod();
-    if (nextFod) {
-      const nextFodWithMission = {
-        ...nextFod,
-        missionId: nextFod.missionId ?? missionState.missionNumber,
-      };
-      const initialPoints =
-        Array.isArray(nextFodWithMission.FodPoints) && nextFodWithMission.FodPoints.length > 0
-          ? nextFodWithMission.FodPoints
-          : [nextFodWithMission];
-      dispatch(
-        update_DetailViewFod({
-          fod: { ...nextFodWithMission, FodPoints: initialPoints },
-          isFilteredFod,
-          origin: "initial",
-        }),
-      );
-      setfade(false);
-
-      try {
-        const listFod = await getAllFrames(nextFodWithMission);
-        if (Array.isArray(listFod?.data) && listFod.data.length > 0) {
-          dispatch(
-            update_DetailViewFod({
-              fod: { ...nextFodWithMission, FodPoints: listFod.data },
-              isFilteredFod,
-              origin: listFod.origin,
-              onlyIfOpen: true,
-            }),
-          );
-        }
-      } catch (e) {
-        console.error("Failed to load next FOD frames:", e);
-      }
-    } else {
-      dispatch(reset_DetailedViewFod());
-      setfade(false);
-    }
+    switchToFod(getNextFod());
   };
 
   const handleReject = async () => {
-    setRejectButtonStatus(true);
-    setRejectButtonStatus(false);
-    setfade(true);
-
-    setTimeout(async () => {
-      try {
-        dispatch(
-          rejectFod({ ...(fod as any), missionId: missionState.missionNumber }),
-        );
-
-        const nextFod = getNextFod(0);
-        const listFod = await getAllFrames(nextFod);
-
-        if (nextFod) {
-          const updatedFod = { ...nextFod, FodPoints: listFod.data };
-
-          dispatch(
-            update_DetailViewFod({
-              fod: updatedFod,
-              isFilteredFod,
-              origin: listFod.origin,
-            }),
-          );
-        } else {
-          dispatch(reset_DetailedViewFod());
-        }
-
-        setfade(false);
-      } catch (e) {
-        toast.error("Failed to load next FOD frames");
-      } finally {
-        setfade(false);
-      }
-    }, 200);
+    if (!isRejectedFod) {
+      dispatch(
+        rejectFod({ ...(fod as any), missionId: missionState.missionNumber }),
+      );
+    }
+    switchToFod(getNextFod());
   };
-
   const goToFrameIndex = (targetIdx: number) => {
     if (!frames.length) return;
     const clamped = Math.max(0, Math.min(frames.length - 1, targetIdx));
@@ -524,30 +441,61 @@ const DetailedView = () => {
   const fodNumber = (fod as any)?.groupId ?? fod?.id ?? "";
   const groupStatus = (fod as any)?.groupStatus;
   const isAcceptedFod = groupStatus === "ACCEPTED";
+  const isRejectedFod = groupStatus === "REJECTED";
+  const reviewTitle =
+    groupStatus === "REJECTED"
+      ? "Review Rejected Alert"
+      : groupStatus === "ACCEPTED"
+        ? "Review Accepted Alert"
+        : groupStatus === "CLEARED"
+          ? "Review Cleared Alert"
+          : "Review Detected Alert";
   const canRevertToNew = Boolean(groupStatus && groupStatus !== "NEW" && groupStatus !== "CLEARED");
   const [isReverting, setIsReverting] = useState(false);
+  const thumbStripRef = useRef<HTMLDivElement | null>(null);
+  const thumbDragRef = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
+  const [thumbScrollEdges, setThumbScrollEdges] = useState({ left: false, right: false });
 
-  const handleRevertToNew = async () => {
+  const updateThumbScrollEdges = useCallback(() => {
+    const el = thumbStripRef.current;
+    if (!el) {
+      setThumbScrollEdges({ left: false, right: false });
+      return;
+    }
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setThumbScrollEdges((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right }
+    );
+  }, []);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(updateThumbScrollEdges);
+    window.addEventListener("resize", updateThumbScrollEdges);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updateThumbScrollEdges);
+    };
+  }, [frames.length, selectedFrameIdx, isOpen, updateThumbScrollEdges]);
+
+  const handleRevertToNew = () => {
     const groupId = (fod as any)?.groupId;
     if (!groupId || isReverting) return;
-    setIsReverting(true);
-    try {
-      await axiosClient({
-        method: "POST",
-        url: `/api/fod-group/update/${groupId}`,
-        data: {
-          status: "NEW",
-          missionId: missionState.missionNumber,
-        },
-      });
-      dispatch(undo_fod(groupId));
-      toast.success(`FOD #${fodNumber} reverted to Pending`);
-      getNextFod();
-    } catch (e: any) {
+    const nextFod = getNextFod();
+    dispatch(undo_fod(groupId));
+    toast.success(`FOD #${fodNumber} reverted to Pending`);
+    switchToFod(nextFod);
+
+    axiosClient({
+      method: "POST",
+      url: `/api/fod-group/update/${groupId}`,
+      data: {
+        status: "NEW",
+        missionId: missionState.missionNumber,
+      },
+    }).catch((e: any) => {
       toast.error(e?.data?.message || e?.data?.error || "Failed to revert FOD status");
-    } finally {
-      setIsReverting(false);
-    }
+    });
   };
 
   const handleOpenCamera = () => {
@@ -734,59 +682,93 @@ const DetailedView = () => {
               )
 }
 
-{/* Interactive Dot Slider Bar (click or drag across dots to scrub frames) */ }
+{/* Bottom Multi-Frame Thumbnail Strip */}
 {
   frames.length > 1 && (
     <div
-      ref={dotsRef}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        isScrubbingDots.current = true;
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // ignore
-        }
-        scrubDotsAtClientX(e.clientX);
-      }}
-      onPointerMove={(e) => {
-        if (!isScrubbingDots.current) return;
-        e.stopPropagation();
-        scrubDotsAtClientX(e.clientX);
-      }}
-      onPointerUp={(e) => {
-        e.stopPropagation();
-        isScrubbingDots.current = false;
-        try {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        } catch {
-          // ignore
-        }
-      }}
-      onPointerCancel={() => {
-        isScrubbingDots.current = false;
-      }}
-      className="absolute bottom-3.5 max-[1100px]:bottom-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-xs cursor-ew-resize touch-none max-w-[90%] overflow-hidden"
-      title="Click or drag across dots to switch frame"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className="absolute bottom-3 left-3 right-3 max-[1100px]:bottom-2 max-[1100px]:left-2 max-[1100px]:right-2 z-20 flex items-center justify-center"
     >
-      {frames.map((frame: any, index: number) => {
-        const isSelected = index === selectedFrameIdx;
-        return (
-          <button
-            key={frame?.id ?? index}
-            type="button"
-            aria-label={`Frame ${index + 1}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              goToFrameIndex(index);
-            }}
-            className={`rounded-full transition-all duration-150 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)] cursor-pointer ${isSelected
-                ? "w-2.5 h-2.5 bg-white scale-110"
-                : "w-1.5 h-1.5 bg-white/45 hover:bg-white/80"
+      <div
+        ref={thumbStripRef}
+        onScroll={updateThumbScrollEdges}
+        onWheel={(e) => {
+          const el = thumbStripRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+        onPointerDown={(e) => {
+          const el = thumbStripRef.current;
+          if (!el) return;
+          thumbDragRef.current = {
+            active: true,
+            startX: e.clientX,
+            scrollLeft: el.scrollLeft,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const el = thumbStripRef.current;
+          if (!el || !thumbDragRef.current.active) return;
+          const dx = e.clientX - thumbDragRef.current.startX;
+          if (Math.abs(dx) > 4) {
+            thumbDragRef.current.moved = true;
+          }
+          el.scrollLeft = thumbDragRef.current.scrollLeft - dx;
+        }}
+        onPointerUp={() => {
+          thumbDragRef.current.active = false;
+        }}
+        onPointerLeave={() => {
+          thumbDragRef.current.active = false;
+        }}
+        onPointerCancel={() => {
+          thumbDragRef.current.active = false;
+        }}
+        className={`flex items-center gap-2 max-[1100px]:gap-1.5 overflow-x-auto py-1 px-1 max-w-full select-none touch-pan-x cursor-grab active:cursor-grabbing [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
+          thumbScrollEdges.left && thumbScrollEdges.right
+            ? "[mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_84%,transparent_100%)]"
+            : thumbScrollEdges.right
+              ? "[mask-image:linear-gradient(to_right,black_0%,black_84%,transparent_100%)]"
+              : thumbScrollEdges.left
+                ? "[mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_100%)]"
+                : ""
+        }`}
+      >
+        {frames.map((frame: any, index: number) => {
+          const isSelected = index === selectedFrameIdx;
+          return (
+            <div
+              id={`selectedFrame${index}`}
+              key={frame?.id ?? index}
+              onClick={() => {
+                if (thumbDragRef.current.moved) {
+                  thumbDragRef.current.moved = false;
+                  return;
+                }
+                goToFrameIndex(index);
+              }}
+              className={`w-[84px] h-[62px] max-[1100px]:w-[68px] max-[1100px]:h-[50px] rounded-md overflow-hidden shrink-0 cursor-pointer transition-all duration-150 bg-slate-200 dark:bg-slate-900 ${
+                isSelected
+                  ? "border-2 border-[#4C9FE8] dark:border-white shadow-lg scale-[1.03] opacity-100"
+                  : "border border-slate-300 dark:border-[#495362] opacity-80 hover:opacity-100"
               }`}
-          />
-        );
-      })}
+            >
+              <Image
+                src={`${config.ImagesBase}/${missionState.missionNumber}/${frame.groupId ?? (fod as any)?.groupId}/${frame.id}.jpg`}
+                className="w-full h-full object-cover object-center"
+                alt={`Alert frame ${index + 1}`}
+                width={84}
+                height={62}
+                draggable={false}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   )
 }
@@ -827,9 +809,9 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
             onClick={handleRevertToNew}
             disabled={isReverting}
             title="Revert status to New"
-            className="w-9 h-9 max-[1100px]:w-7 max-[1100px]:h-7 rounded-full bg-slate-100 dark:bg-[#14181E] hover:bg-amber-50 dark:hover:bg-amber-500/15 border border-slate-300 dark:border-[#323B48] hover:border-amber-400/60 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer disabled:opacity-50"
+            className="h-9 max-[1100px]:h-7 px-3.5 max-[1100px]:px-2.5 rounded-full bg-slate-100 dark:bg-[#14181E] hover:bg-slate-200 dark:hover:bg-[#252C37] border border-slate-300 dark:border-[#323B48] flex items-center justify-center text-xs max-[1100px]:text-[11px] font-semibold tracking-wide text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
           >
-            <MdUndo className="w-4 h-4 max-[1100px]:w-3.5 max-[1100px]:h-3.5" />
+            {isReverting ? "Undoing..." : "Undo"}
           </button>
         )}
 
@@ -846,7 +828,7 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
 
     {/* Title */}
     <h2 className="text-[22px] max-[1100px]:text-base font-bold text-slate-900 dark:text-white tracking-tight mt-3 mb-4 max-[1100px]:mt-2 max-[1100px]:mb-2">
-      Is this real debris?
+      {reviewTitle}
     </h2>
 
     {/* Metadata */}
@@ -882,7 +864,7 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
 
       <div className="flex justify-between items-center gap-2 py-3 max-[1100px]:py-2 border-b border-slate-200 dark:border-[#2B323D]">
         <span className="text-slate-500 dark:text-[#8A94A6] font-medium shrink-0">
-          Velocity
+          Vehicle Speed
         </span>
         <span className="text-slate-900 dark:text-white font-bold text-right">
           {Math.floor(
@@ -935,9 +917,9 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
                     disabled={isAcceptDisabled}
                     className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg bg-[#4C9FE8] hover:bg-[#3B91DC] active:scale-[0.99] text-white font-semibold text-sm max-[900px]:text-[11px] tracking-wide max-[900px]:tracking-normal leading-tight flex items-center justify-center gap-2 max-[900px]:gap-1.5 transition-all cursor-pointer shadow-md"
                   >
-                    <HiOutlineCheck className="w-5 h-5 max-[900px]:w-3.5 max-[900px]:h-3.5 shrink-0 stroke-[2.5]" />
+                    <HiOutlineCheck className="w-5 h-5 max-[900px]:w-4 max-[900px]:h-4 shrink-0 stroke-[2.25]" />
                     <span className="min-w-0 text-center whitespace-normal break-words">
-                      YES – Send to Crew
+                      Accept & Notify Crew
                     </span>
                   </button>
 
@@ -947,9 +929,9 @@ className = "w-[37%] min-w-0 h-full rounded-xl bg-white dark:bg-[#1D2229] border
         disabled={isRejectDisabled}
         className="w-full min-w-0 min-h-[44px] py-3 px-3 max-[900px]:min-h-[38px] max-[900px]:py-2 max-[900px]:px-2 rounded-lg  bg-[#F1F5F9] hover:bg-[#E2E8F0] active:bg-[#CBD5E1] dark:bg-[#303640] dark:hover:bg-[#39414C] dark:active:bg-[#252C35] border border-[#E2E8F0] dark:border-[#414B57] text-[#64748B] dark:text-[#A8B0BA] hover:text-[#1E293B] dark:hover:text-white active:scale-[0.99] font-semibold text-sm max-[900px]:text-[11px] tracking-wide max-[900px]:tracking-normal leading-tight flex items-center justify-center gap-2 max-[900px]:gap-1.5 transition-all cursor-pointer"
       >
-        <RxCross1 className="w-4 h-4 max-[900px]:w-3 max-[900px]:h-3 shrink-0 stroke-[1]" />
+        <HiOutlineX className="w-5 h-5 max-[900px]:w-4 max-[900px]:h-4 shrink-0 stroke-[2.25]" />
         <span className="min-w-0 text-center whitespace-normal break-words">
-          NO – Not Debris
+          {isRejectedFod ? "Keep Rejected" : "Reject Alert"}
         </span>
       </button>
 

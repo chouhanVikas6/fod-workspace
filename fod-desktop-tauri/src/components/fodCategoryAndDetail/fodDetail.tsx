@@ -238,7 +238,7 @@ const FodDetail = () => {
                     }}
                   >
                     <HiOutlineCheck className="h-4 w-4 shrink-0" />
-                    <span className="truncate">Confirm Alert</span>
+                    <span className="truncate">Accept Alert</span>
                   </button>
                 ) : (
                   <button

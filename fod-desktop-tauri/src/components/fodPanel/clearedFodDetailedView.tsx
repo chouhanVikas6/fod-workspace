@@ -1,4 +1,4 @@
-﻿import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import {
@@ -420,7 +420,7 @@ const ClearedFodData = () => {
       value: Fod_ClearenceTime(fod),
     },
     {
-      label: "Velocity",
+      label: "Vehicle Speed",
       value:
         (fod as any)?.velocity !== undefined &&
         (fod as any)?.velocity !== null &&

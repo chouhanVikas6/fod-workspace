@@ -6,7 +6,7 @@ import { RootState, AppDispatch } from "@/store";
 import { updateSelectedFod } from "@/store/actions/SelectedFod";
 import { setSideBarVisibility } from "@/store/slices/selectedFod-slice";
 
-const THUMBNAIL_MIN_ZOOM = 20;
+const THUMBNAIL_MIN_ZOOM = 18.5;
 const MAX_THUMBNAIL_MARKERS = 60;
 const thumbCache = new Map<string, string>();
 const MAX_THUMB_CACHE = 300;
@@ -255,9 +255,9 @@ const FodMarkers = ({
         position: absolute;
         top: 0;
         left: 0;
-        width: 52px;
-        height: 52px;
-        border-radius: 10px;
+        width: 72px;
+        height: 72px;
+        border-radius: 12px;
         cursor: pointer;
         pointer-events: auto;
         display: none;
@@ -269,7 +269,7 @@ const FodMarkers = ({
         position: relative;
         width: 100%;
         height: 100%;
-        border-radius: 10px;
+        border-radius: 12px;
         overflow: hidden;
         border: 2.5px solid ${borderColor};
         background: #0f172a;
@@ -308,17 +308,17 @@ const FodMarkers = ({
         background: rgba(15, 23, 42, 0.82);
         backdrop-filter: blur(2px);
         color: #f8fafc;
-        font-size: 9px;
+        font-size: 11px;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-weight: 700;
-        line-height: 14px;
-        padding: 1px 3px;
+        line-height: 16px;
+        padding: 2px 4px;
       `;
 
       const statusDot = document.createElement("span");
       statusDot.style.cssText = `
-        width: 5px;
-        height: 5px;
+        width: 6px;
+        height: 6px;
         border-radius: 9999px;
         background: ${borderColor};
         flex-shrink: 0;

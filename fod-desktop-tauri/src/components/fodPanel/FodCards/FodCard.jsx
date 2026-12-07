@@ -2,8 +2,8 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-import { RxCross1 } from "react-icons/rx";
-import { HiOutlineCheck } from "react-icons/hi";
+
+import { HiOutlineCheck, HiOutlineX } from "react-icons/hi";
 import { BsCamera } from "react-icons/bs";
 import { GiCardPickup } from "react-icons/gi";
 
@@ -318,7 +318,7 @@ const Fodcard = ({
               type="button"
               disabled={imgModal}
               onClick={handleOpenCamera}
-              className="w-full h-[31px] rounded-[5px] border bg-[#002756] hover:bg-[#001F44] active:bg-[#001633] border-[#002756] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] border bg-[#002756] hover:bg-[#001F44] active:bg-[#001633] border-[#002756] text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <BsCamera className="w-3.5 h-3.5" />
               <span>CAMERA</span>
@@ -328,14 +328,14 @@ const Fodcard = ({
               type="button"
               disabled={imgModal}
               onClick={handleClearFod}
-              className="w-full h-[31px] rounded-[5px] border bg-[#017ED7] hover:bg-[#016EC0] active:bg-[#015EA3] border-[#017ED7] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] border bg-[#017ED7] hover:bg-[#016EC0] active:bg-[#015EA3] border-[#017ED7] text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <GiCardPickup className="w-4 h-4" />
               <span>CLEAR ALERT</span>
             </button>
           </>
         ) : isFodCleared ? (
-          <div className="w-full h-[31px] rounded-[5px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-[#00B957] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5">
+          <div className="w-full h-[31px] rounded-[5px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-[#00B957] font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5">
             <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
             <span>CLEARED</span>
           </div>
@@ -345,7 +345,7 @@ const Fodcard = ({
               type="button"
               disabled={imgModal}
               onClick={handleOpenCamera}
-              className="w-full h-[31px] rounded-[5px] border bg-[#002756] hover:bg-[#001F44] active:bg-[#001633] border-[#002756] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] border bg-[#002756] hover:bg-[#001F44] active:bg-[#001633] border-[#002756] text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <BsCamera className="w-3.5 h-3.5" />
               <span>CAMERA</span>
@@ -355,10 +355,10 @@ const Fodcard = ({
               type="button"
               disabled={imgModal}
               onClick={(e) => acceptFod(fod, e)}
-              className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
-              <span>CONFIRM ALERT</span>
+              <HiOutlineCheck className="w-[18px] h-[18px] stroke-[2.25]" />
+              <span>ACCEPT ALERT</span>
             </button>
           </>
         ) : (
@@ -367,19 +367,19 @@ const Fodcard = ({
               type="button"
               disabled={imgModal}
               onClick={(e) => acceptFod(fod, e)}
-              className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] border bg-[#4C9FE8] hover:bg-[#398BD5] active:bg-[#2F7FC5] border-[#4C9FE8] text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <HiOutlineCheck className="w-4 h-4 stroke-[2.5]" />
-              <span>CONFIRM ALERT</span>
+              <HiOutlineCheck className="w-[18px] h-[18px] stroke-[2.25]" />
+              <span>ACCEPT ALERT</span>
             </button>
 
             <button
               type="button"
               disabled={imgModal}
               onClick={(e) => rejectFod(fod, e)}
-              className="w-full h-[31px] rounded-[5px] bg-[#F1F5F9] hover:bg-[#E2E8F0] active:bg-[#CBD5E1] dark:bg-[#303640] dark:hover:bg-[#39414C] dark:active:bg-[#252C35] border border-[#E2E8F0] dark:border-[#414B57] text-[#64748B] dark:text-[#A8B0BA] hover:text-[#1E293B] dark:hover:text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[31px] rounded-[5px] bg-[#F1F5F9] hover:bg-[#E2E8F0] active:bg-[#CBD5E1] dark:bg-[#303640] dark:hover:bg-[#39414C] dark:active:bg-[#252C35] border border-[#E2E8F0] dark:border-[#414B57] text-[#64748B] dark:text-[#A8B0BA] hover:text-[#1E293B] dark:hover:text-white font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RxCross1 className="w-3.5 h-3.5 stroke-[1.5]" />
+              <HiOutlineX className="w-[18px] h-[18px] stroke-[2.25]" />
               <span>NOT ALERT</span>
             </button>
           </>

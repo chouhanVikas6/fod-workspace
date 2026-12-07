@@ -240,10 +240,10 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowHelpModal(true)}
-                  className="inline-flex items-center space-x-1 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+                  className="hidden"
                 >
                   <HiQuestionMarkCircle className="w-4 h-4" />
-                  <span>Need Help?</span>
+                  <span></span>
                 </button>
               </div>
 
@@ -274,9 +274,9 @@ export default function Login() {
           </div>
 
           {/* Bottom Security Assurance */}
-          <div className="mt-4 pt-3 sm:mt-5 sm:pt-4 [@media(min-height:800px)]:mt-7 [@media(min-height:800px)]:pt-5 border-t border-slate-100 flex items-center justify-center space-x-2 text-xs text-slate-400">
+          <div className="hidden">
             <HiShieldCheck className="w-4 h-4 text-slate-400" />
-            <span>Encrypted Ground Terminal Session</span>
+            <span></span>
           </div>
         </div>
       </main>

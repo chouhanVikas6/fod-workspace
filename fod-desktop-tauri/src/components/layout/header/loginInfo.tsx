@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { RxAvatar, RxChevronDown, RxPerson, RxExit, RxCross2 } from "react-icons/rx";
+import { RxAvatar, RxChevronDown, RxPerson, RxExit, RxCross2, RxGear } from "react-icons/rx";
 import { Auth, UserProfile, getUserDisplayName } from "@/utils/auth";
 
-const LoginInfo: React.FC = () => {
+const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
   const navigate = useNavigate();
   const [date, setDate] = useState<Date>(new Date());
   const [user, setUser] = useState<UserProfile | null>(() => Auth.getCurrentUser());
@@ -154,6 +154,20 @@ const LoginInfo: React.FC = () => {
                   <RxPerson className="w-4 h-4 text-slate-500 dark:text-[#8E95A2]" />
                   <span className="font-medium">User Profile</span>
                 </button>
+
+                {onOpenSetup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDropdownOpen(false);
+                      onOpenSetup();
+                    }}
+                    className="w-full flex items-center space-x-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#353A42] hover:text-[#5AA7EA] dark:hover:text-[#5AA7EA] transition-colors cursor-pointer"
+                  >
+                    <RxGear className="w-4 h-4 text-slate-500 dark:text-[#8E95A2]" />
+                    <span className="font-medium">Setup</span>
+                  </button>
+                )}
 
                 <div className="my-1 border-t border-slate-200 dark:border-[#383D44]" />
 

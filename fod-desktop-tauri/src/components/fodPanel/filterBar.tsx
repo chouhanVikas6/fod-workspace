@@ -11,12 +11,13 @@ import {
 
 import { RootState } from "@/store";
 import { useTranslations } from "@/hooks/useTranslations";
+import { FiltersCheck } from "@/utils/FiltersCheck";
 import { RxChevronDown } from "react-icons/rx";
 
 const FilterBar = () => {
   return (
-    <div className="w-full min-w-0 flex flex-wrap items-center justify-between gap-2 mb-4 text-slate-700 dark:text-slate-200 select-none shrink-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
+    <div className="w-full min-w-0 flex flex-wrap items-center justify-between gap-2 mb-3 xl:mb-4 text-slate-700 dark:text-slate-200 select-none shrink-0">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2 xl:gap-4">
         <SortBy />
         <FodStatusTabs />
       </div>
@@ -38,7 +39,7 @@ const SortBy = () => {
 
   return (
     <div className="flex items-center gap-2 shrink-0">
-      <span className="text-xs font-medium text-slate-500 dark:text-[#A8B0BA]">
+      <span className="hidden xl:inline text-xs font-medium text-slate-500 dark:text-[#A8B0BA]">
         {t("sort-by")}
       </span>
 
@@ -46,7 +47,7 @@ const SortBy = () => {
         <select
           onChange={(e) => dispatch(set_SortBy(e.target.value))}
           value={sortby}
-          className="bg-white dark:bg-[#181D24] text-slate-800 dark:text-white border border-slate-300 dark:border-[#2B323D] hover:border-slate-400 dark:hover:border-[#3E4755] rounded-lg pl-3 pr-8 py-1.5 text-xs font-semibold appearance-none cursor-pointer shadow-xs focus:outline-none focus:border-[#388AEB] transition-colors"
+          className="bg-white dark:bg-[#181D24] text-slate-800 dark:text-white border border-slate-300 dark:border-[#2B323D] hover:border-slate-400 dark:hover:border-[#3E4755] rounded-lg pl-2.5 pr-7 py-1 xl:pl-3 xl:pr-8 xl:py-1.5 text-[11px] xl:text-xs font-semibold appearance-none cursor-pointer shadow-xs focus:outline-none focus:border-[#388AEB] transition-colors"
         >
           <option value="latest">{t("latest")}</option>
           <option value="oldest">{t("oldest")}</option>
@@ -126,7 +127,7 @@ const FodStatusTabs = () => {
           key={tab.status}
           type="button"
           onClick={() => dispatch(setDashboardStatus(tab.status))}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+          className={`px-2 py-1 xl:px-3 xl:py-1.5 rounded-lg text-[11px] xl:text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
             activeStatus === tab.status ? activeTabStyle : inactiveTabStyle
           }`}
         >
@@ -143,24 +144,21 @@ const Filters = () => {
   const t = useTranslations("fod");
   const fods = useSelector((state: RootState) => state.FodReducer.fods) as any[];
 
+  const { groupStatus } = useSelector(
+    (state: RootState) => state.FodReducer.filters,
+  );
+
   const fodSizeBounds = useMemo(() => {
-    let minVal = Infinity;
-    let maxVal = -Infinity;
+    let maxVal = 0;
     for (let i = 0; i < fods.length; i++) {
       const sz = Number(fods[i]?.size);
-      if (Number.isFinite(sz) && sz >= 0) {
-        if (sz < minVal) minVal = sz;
-        if (sz > maxVal) maxVal = sz;
+      if (Number.isFinite(sz) && sz > maxVal) {
+        maxVal = sz;
       }
     }
-    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
-      return { minSize: 0, maxSize: 100 };
-    }
-    const flooredMin = Math.floor(minVal);
-    const ceiledMax = Math.ceil(maxVal);
     return {
-      minSize: flooredMin,
-      maxSize: ceiledMax > flooredMin ? ceiledMax : flooredMin + 1,
+      minSize: 0,
+      maxSize: Math.max(30, Math.ceil(maxVal)),
     };
   }, [fods]);
 
@@ -191,6 +189,26 @@ const Filters = () => {
     { name: "Organic Objects", value: "Organic" },
     { name: "Non-metallic objects", value: "Non-Metallic" },
   ];
+
+  const matchingCount = useMemo(() => {
+    const selectedClasses = Object.entries(formData)
+      .filter(([_, value]) => value)
+      .map(([key]) => key);
+    const pendingFilters = {
+      classes: selectedClasses,
+      size: { min: rangeValue },
+    };
+    let count = 0;
+    for (let i = 0; i < fods.length; i++) {
+      if (
+        fods[i]?.groupStatus === groupStatus &&
+        FiltersCheck(fods[i], pendingFilters)
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }, [fods, groupStatus, formData, rangeValue]);
 
   const handleRangeChange = (nextVal: number) => {
     if (!Number.isFinite(nextVal)) return;
@@ -229,7 +247,7 @@ const Filters = () => {
       <button
         type="button"
         onClick={() => setToolTipVisibility(!isToolTipOpen)}
-        className={`bg-white dark:bg-[#181D24] border rounded-lg px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+        className={`bg-white dark:bg-[#181D24] border rounded-lg px-2.5 py-1 xl:px-3.5 xl:py-1.5 text-[11px] xl:text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
           isToolTipOpen
             ? "border-[#388AEB] text-[#287FC5] dark:text-[#4CA5FF]"
             : "border-slate-300 dark:border-[#2B323D] hover:border-slate-400 dark:hover:border-[#3E4755] text-slate-700 dark:text-slate-300"
@@ -274,6 +292,7 @@ const Filters = () => {
             rangeValue={rangeValue}
             sizeBounds={fodSizeBounds}
             handleRangeChange={handleRangeChange}
+            matchingCount={matchingCount}
           />
         </div>
       )}
@@ -291,9 +310,10 @@ const ClassForm = ({
   handleChange,
   handleApply,
   handleReset,
+  matchingCount,
 }: any) => {
   const minBound = sizeBounds?.minSize ?? 0;
-  const maxBound = sizeBounds?.maxSize ?? 100;
+  const maxBound = sizeBounds?.maxSize ?? 30;
   const clampedValue = Math.min(maxBound, Math.max(minBound, Number(rangeValue) || minBound));
 
   return (
@@ -302,13 +322,17 @@ const ClassForm = ({
         <h3 className="text-xs font-bold text-slate-900 dark:text-[#D9DDE2] uppercase tracking-wider">
           Filter FOD Classes
         </h3>
-
-        <span className="text-xs font-mono font-semibold text-[#287FC5] dark:text-[#4CA5FF]">
-          Min: {clampedValue} mm
-        </span>
       </div>
 
-      <div className="py-1 space-y-1">
+      <div className="py-1 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-medium text-slate-600 dark:text-slate-300">
+            Minimum Alert Size
+          </span>
+          <span className="font-mono font-semibold text-[#287FC5] dark:text-[#4CA5FF]">
+            {clampedValue} mm
+          </span>
+        </div>
         <input
           type="range"
           min={minBound}
@@ -363,10 +387,10 @@ const ClassForm = ({
         ))}
       </ul>
 
-      <div className="flex gap-2 justify-end pt-2 border-t border-slate-200 dark:border-[#454B53]">
+      <div className="flex gap-2 justify-end pt-1">
         <button
           type="button"
-          className="border border-slate-300 dark:border-[#384250] text-slate-600 dark:text-[#A8B0BA] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252C36] rounded-lg py-1.5 px-3 text-xs font-semibold transition-all active:scale-95"
+          className="border border-slate-300 dark:border-[#384250] text-slate-600 dark:text-[#A8B0BA] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252C36] rounded-lg py-1.5 px-3 text-xs font-semibold transition-all active:scale-95 cursor-pointer"
           onClick={handleReset}
         >
           Reset
@@ -374,9 +398,9 @@ const ClassForm = ({
 
         <button
           type="submit"
-          className="bg-[#4C9FE8] hover:bg-[#398BD5] text-white font-bold rounded-lg py-1.5 px-3.5 text-xs shadow transition-all active:scale-95"
+          className="bg-[#4C9FE8] hover:bg-[#398BD5] text-white font-bold rounded-lg py-1.5 px-3.5 text-xs shadow transition-all active:scale-95 cursor-pointer"
         >
-          Apply
+          Apply({matchingCount})
         </button>
       </div>
     </form>

@@ -210,7 +210,14 @@ const MissionControl = () => {
             </div>
           )}
           <div className="w-[100%] h-[8%] relative z-50">
-            <Header />
+            <Header
+              onOpenSetup={() => {
+                if (isMapOpen) {
+                  dispatch(toggle_Mapview());
+                }
+                setTab("setting");
+              }}
+            />
           </div>
           <div className="flex relative h-[92%] z-0" style={{ background }}>
             <OperationSideBar tab={tab} setTab={handleTab} />

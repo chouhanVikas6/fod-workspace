@@ -2,12 +2,10 @@
 import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Fod_FodId, Fod_Velocity } from "../../utils/FodParser.js";
-import { ImUndo2 } from "react-icons/im";
 import Image from "next/image.js";
 import { updateSelectedFod } from "@/store/actions/SelectedFod";
 import { AppDispatch, RootState } from "@/store/index.js";
 import { updateClearedDetailViewFod } from "@/store/actions/ClearedFodDetailView";
-import { undoFod } from "@/store/actions/FodActions";
 import MapMode from "@/assets/images/svg/MissionControl/MapMode.svg";
 import { set_Mapview } from "@/store/slices/mapReducer-slice";
 import { config } from "@/config/clientConfig";
@@ -69,45 +67,30 @@ const FodListcard = ({ fod }: any) => {
           />
 
           {/* Image Actions */}
-          <div className="absolute top-1.5 left-1.5 right-1.5 flex justify-between items-center">
-            <div className="text-white font-bold text-[10px] min-[900px]:text-xs px-2 py-0.5 bg-black/70 rounded-full font-mono backdrop-blur-xs">
+          <div className="absolute top-1.5 left-1.5 right-1.5 flex justify-between items-center gap-1">
+            <div className="text-white font-medium text-[10px] min-[900px]:text-[11px] px-2 py-0.5 bg-black/70 rounded-full backdrop-blur-xs">
               {Fod_FodId(fod)}
             </div>
 
-            {canUndo ? (
-              <button
-                type="button"
-                title="Undo"
-                className="p-1 rounded-full bg-black/60 hover:bg-black/90 text-white transition-colors"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dispatch(undoFod(fod));
-                }}
-              >
-                <ImUndo2 className="h-3.5 w-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                title="View on map"
-                className="p-0.5 rounded bg-black/50 hover:bg-black/80 transition-colors"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openMapAndSelectFod();
-                }}
-              >
-                <Image
-                  src={MapMode}
-                  className="brightness-200"
-                  alt="View on map"
-                  width={18}
-                  height={18}
-                />
-              </button>
-            )}
+            <button
+              type="button"
+              title="View on map"
+              className="p-1 rounded-md bg-black/55 hover:bg-black/80 backdrop-blur-xs text-white transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                openMapAndSelectFod();
+              }}
+            >
+              <Image
+                src={MapMode}
+                className="brightness-0 invert"
+                alt="View on map"
+                width={18}
+                height={18}
+              />
+            </button>
           </div>
         </div>
-
         {/* FOD Information */}
         <div className="h-full min-w-0 flex-1 flex flex-col justify-center px-2 min-[900px]:px-3 py-2 text-[10px] min-[900px]:text-xs">
           {/* CAM ID */}

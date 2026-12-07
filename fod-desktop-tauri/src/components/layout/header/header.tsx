@@ -4,7 +4,7 @@ import HealthBar from "./healthBar";
 import LoginInfo from "./loginInfo";
 import Zoid_logo from "@/assets/images/svg/zoid_logo.svg";
 
-const Header = () => {
+const Header = ({ onOpenSetup }: { onOpenSetup?: () => void }) => {
   return (
     <div className="header-native-theme relative flex items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 py-0 w-full h-full
       bg-white dark:bg-[#292D33]
@@ -33,7 +33,7 @@ const Header = () => {
 
       {/* User info */}
       <div className="flex items-center justify-end h-full shrink-0">
-        <LoginInfo />
+        <LoginInfo onOpenSetup={onOpenSetup} />
       </div>
     </div>
   );
