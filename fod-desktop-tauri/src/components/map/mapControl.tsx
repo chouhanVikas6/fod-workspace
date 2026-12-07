@@ -50,6 +50,7 @@ const MapControls = ({ map }: { map: any }) => {
   const showVehicle = mapVisibility?.showVehicle ?? true;
 
   const [zoom, setZoom] = useState(19);
+  const [bearing, setBearing] = useState(0);
   const [showPath, setShowPath] = useState(true);
 
   const minZoom = 1;
@@ -336,24 +337,40 @@ const MapControls = ({ map }: { map: any }) => {
     }
   }, [isHeadingTrackON, selfLocation, magnetometer, map]);
 
-  // Sync zoom state with map
+  // Sync zoom & bearing state with map
   useEffect(() => {
     if (!map || !map.current) return;
 
     const handleZoom = () => {
       setZoom(map.current.getZoom());
     };
+    const handleRotate = () => {
+      setBearing(map.current.getBearing());
+    };
 
     map.current.on("zoom", handleZoom);
+    map.current.on("rotate", handleRotate);
 
     setZoom(map.current.getZoom());
+    setBearing(map.current.getBearing());
 
     return () => {
       if (map.current) {
         map.current.off("zoom", handleZoom);
+        map.current.off("rotate", handleRotate);
       }
     };
   }, [map]);
+
+  function handleResetNorth() {
+    if (!map?.current) return;
+    set_isHeadingTrackON(false);
+    map.current.easeTo({
+      bearing: 0,
+      duration: 350,
+      essential: true,
+    });
+  }
 
   // Toggle car path visibility
   useEffect(() => {
@@ -517,6 +534,38 @@ const MapControls = ({ map }: { map: any }) => {
           </div>
         </button>
       )}
+      {/* NORTH / SOUTH COMPASS INDICATOR - TOP RIGHT */}
+      <div className="absolute top-5 right-5 z-20 select-none">
+        <button
+          type="button"
+          onClick={handleResetNorth}
+          title="Reset Map Orientation to North"
+          className="w-12 h-14 flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md border border-slate-200/90 dark:border-white/15 shadow-lg hover:bg-slate-50 dark:hover:bg-[#252A32] active:scale-95 transition-all cursor-pointer"
+        >
+          <span className="text-[9px] font-extrabold leading-none text-rose-500 tracking-wider">
+            N
+          </span>
+          <svg
+            viewBox="0 0 24 24"
+            className="w-5 h-5 transition-transform duration-150"
+            style={{ transform: `rotate(${-bearing}deg)` }}
+            aria-hidden="true"
+          >
+            {/* North needle (red) */}
+            <polygon points="12,2 15.5,12 12,10.5 8.5,12" fill="#EF4444" />
+            {/* South needle (slate) */}
+            <polygon
+              points="12,22 15.5,12 12,13.5 8.5,12"
+              className="fill-slate-400 dark:fill-slate-500"
+            />
+            <circle cx="12" cy="12" r="1.4" className="fill-slate-800 dark:fill-white" />
+          </svg>
+          <span className="text-[9px] font-bold leading-none text-slate-500 dark:text-slate-400 tracking-wider">
+            S
+          </span>
+        </button>
+      </div>
+
       {/* ZOOM CONTROLS HUD - BOTTOM LEFT */}
       <div className="absolute bottom-5 left-5 z-20 flex flex-col items-center gap-1.5 select-none">
         <div className="flex flex-col bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-lg overflow-hidden transition-colors">
