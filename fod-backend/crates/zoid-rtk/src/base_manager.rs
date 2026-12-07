@@ -199,6 +199,10 @@ pub async fn run_base_supervisor(
             s.firmware = Some(fw_label.clone());
         });
 
+        // Give Windows USB/FTDI drivers a moment to finish releasing the overlapped
+        // handle closed by `discover_base` before reopening the port.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+
         if let Err(err) = run_connected_session(
             &mut cfg,
             &discovered.port_name,
@@ -241,9 +245,28 @@ async fn run_connected_session(
     connected_clients: &Arc<AtomicUsize>,
     cmd_rx: &mut mpsc::Receiver<RtkCommand>,
 ) -> anyhow::Result<()> {
-    let mut stream = tokio_serial::new(port_name, baud)
-        .timeout(Duration::from_millis(200))
-        .open_native_async()?;
+    let mut stream = {
+        let mut attempt = 0u8;
+        loop {
+            match tokio_serial::new(port_name, baud)
+                .timeout(Duration::from_millis(200))
+                .open_native_async()
+            {
+                Ok(s) => break s,
+                Err(e)
+                    if attempt < 5
+                        && matches!(
+                            e.kind,
+                            tokio_serial::ErrorKind::Io(std::io::ErrorKind::PermissionDenied)
+                        ) =>
+                {
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    };
 
     if cfg.configure_base {
         let config_packets = build_base_config_packets(cfg);
