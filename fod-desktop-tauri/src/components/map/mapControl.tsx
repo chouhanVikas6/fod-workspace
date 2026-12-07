@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import "mapbox-gl/dist/mapbox-gl.css";
 
@@ -65,7 +65,6 @@ const MapControls = ({ map }: { map: any }) => {
     });
   }
 
-<<<<<<< HEAD
   function toggleLabels() {
     setIsLabelsBoxOpen((prev) => {
       const next = !prev;
@@ -102,76 +101,21 @@ const MapControls = ({ map }: { map: any }) => {
   }, []);
 
   function handleZoomIn() {
-=======
-  const holdDelayRef = useRef<number | null>(null);
-  const holdRafRef = useRef<number | null>(null);
-
-  function stopContinuousZoom() {
-    if (holdDelayRef.current !== null) {
-      window.clearTimeout(holdDelayRef.current);
-      holdDelayRef.current = null;
-    }
-    if (holdRafRef.current !== null) {
-      window.cancelAnimationFrame(holdRafRef.current);
-      holdRafRef.current = null;
-    }
-  }
-
-  useEffect(() => {
-    return () => stopContinuousZoom();
-  }, []);
-
-  function stepZoom(direction: 1 | -1) {
->>>>>>> 448720e (gui updates)
     if (!map?.current) return;
-    const nextZoom = Math.min(
-      maxZoom,
-      Math.max(minZoom, map.current.getZoom() + direction * zoomStep)
-    );
-    map.current.zoomTo(nextZoom, { duration: 150 });
+    const nextZoom = Math.min(maxZoom, map.current.getZoom() + zoomStep);
+    map.current.zoomTo(nextZoom, { duration: 200 });
     setZoom(nextZoom);
   }
 
-  function startContinuousZoom(direction: 1 | -1) {
-    stopContinuousZoom();
-    stepZoom(direction);
-
-    holdDelayRef.current = window.setTimeout(() => {
-      let lastTime = performance.now();
-      const zoomSpeedPerSec = 3.0;
-
-      const tick = (now: number) => {
-        if (!map?.current) {
-          stopContinuousZoom();
-          return;
-        }
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-
-        const currentZoom = map.current.getZoom();
-        const nextZoom = Math.min(
-          maxZoom,
-          Math.max(minZoom, currentZoom + direction * dt * zoomSpeedPerSec)
-        );
-        map.current.setZoom(nextZoom);
-        setZoom(nextZoom);
-
-        if (
-          (direction === 1 && nextZoom < maxZoom) ||
-          (direction === -1 && nextZoom > minZoom)
-        ) {
-          holdRafRef.current = window.requestAnimationFrame(tick);
-        } else {
-          stopContinuousZoom();
-        }
-      };
-
-      holdRafRef.current = window.requestAnimationFrame(tick);
-    }, 220);
+  function handleZoomOut() {
+    if (!map?.current) return;
+    const nextZoom = Math.max(minZoom, map.current.getZoom() - zoomStep);
+    map.current.zoomTo(nextZoom, { duration: 200 });
+    setZoom(nextZoom);
   }
 
   function jump_target(target: any) {
-    if (!map?.current) return;
+    if (!map?.current || !map.current.dragPan.isActive()) return;
 
     map.current.easeTo({
       ...target,
@@ -298,9 +242,28 @@ const MapControls = ({ map }: { map: any }) => {
       console.warn("error in plotting nav line ", error);
     }
 
-    if (!isFodTrackON || !validatedSelfLocation) return;
+    if (!isFodTrackON) return;
 
-    jump_target({ center: validatedSelfLocation.coord });
+    if (selectedFodLocation && !validatedSelfLocation) {
+      const target = { center: selectedFodLocation };
+      jump_target(target);
+    } else if (!selectedFodLocation && validatedSelfLocation) {
+      const target = { center: validatedSelfLocation.coord };
+      jump_target(target);
+    } else if (selectedFodLocation && validatedSelfLocation) {
+      map.current.fitBounds(
+        [selectedFodLocation, validatedSelfLocation.coord],
+        {
+          padding: {
+            top: 100,
+            bottom: 100,
+            left: 100,
+            right: 150,
+          },
+          linear: true,
+        }
+      );
+    }
   }, [isFodTrackON, selectedFod, selfLocation, map]);
 
   // Update heading on toggle (uses live magnetometer when connected, otherwise GNSS heading)
@@ -572,16 +535,10 @@ const MapControls = ({ map }: { map: any }) => {
           {/* Zoom In (+) */}
           <button
             type="button"
-            onPointerDown={() => startContinuousZoom(1)}
-            onPointerUp={stopContinuousZoom}
-            onPointerLeave={stopContinuousZoom}
-            onPointerCancel={stopContinuousZoom}
-            onClick={(e) => {
-              if (e.detail === 0) stepZoom(1);
-            }}
+            onClick={handleZoomIn}
             disabled={zoom >= maxZoom}
-            title="Zoom in (hold for continuous zoom)"
-            className="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer touch-none"
+            title="Zoom in"
+            className="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
           >
             +
           </button>
@@ -594,16 +551,10 @@ const MapControls = ({ map }: { map: any }) => {
           {/* Zoom Out (-) */}
           <button
             type="button"
-            onPointerDown={() => startContinuousZoom(-1)}
-            onPointerUp={stopContinuousZoom}
-            onPointerLeave={stopContinuousZoom}
-            onPointerCancel={stopContinuousZoom}
-            onClick={(e) => {
-              if (e.detail === 0) stepZoom(-1);
-            }}
+            onClick={handleZoomOut}
             disabled={zoom <= minZoom}
-            title="Zoom out (hold for continuous zoom)"
-            className="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer touch-none"
+            title="Zoom out"
+            className="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
           >
             −
           </button>
@@ -630,7 +581,6 @@ const MapControls = ({ map }: { map: any }) => {
           {isfilterboxOpen && <FilterBox />}
         </div>
 
-<<<<<<< HEAD
         {/* 2. Map Labels & Visibility */}
         <div className="relative">
           <button
@@ -650,51 +600,32 @@ const MapControls = ({ map }: { map: any }) => {
         </div>
 
         {/* 2. Locate / FOD Tracking */}
-=======
-        {/* 2. Self Location */}
->>>>>>> 448720e (gui updates)
         <button
           type="button"
-          title="Center on Self Location"
+          title="Track Location / FOD"
           className={`w-11 h-11 flex items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer ${
             isFodTrackON
               ? "bg-[#4C9FE8] text-white shadow-[0_2px_10px_rgba(76,159,232,0.45)]"
               : "bg-slate-100 hover:bg-slate-200 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 dark:bg-white/10 dark:hover:bg-white/20"
           }`}
           onClick={() => {
-            const nextState = !isFodTrackON;
             setGoToZoom(true);
-            setIsFodTrackON(nextState);
-            if (!map?.current) return;
-            const validatedSelfLocation = validateSelfLocation(selfLocation);
-            if (validatedSelfLocation) {
-              map.current.easeTo({
-                center: validatedSelfLocation.coord,
-                zoom: Math.max(map.current.getZoom(), 19),
-                duration: 600,
-                essential: true,
-              });
-            }
+            setIsFodTrackON(!isFodTrackON);
           }}
         >
           <Crosshair size={20} strokeWidth={2.2} />
         </button>
 
-        {/* 3. Align Map to North */}
+        {/* 3. Heading */}
         <button
           type="button"
-          title="Align Map to North"
-          className="w-11 h-11 flex items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/20"
-          onClick={() => {
-            set_isHeadingTrackON(false);
-            if (!map?.current) return;
-            map.current.easeTo({
-              bearing: 0,
-              pitch: 0,
-              duration: 400,
-              essential: true,
-            });
-          }}
+          title="Lock Heading"
+          className={`w-11 h-11 flex items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer ${
+            isHeadingTrackON
+              ? "bg-[#4C9FE8] shadow-[0_2px_10px_rgba(76,159,232,0.45)]"
+              : "bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/20"
+          }`}
+          onClick={() => set_isHeadingTrackON(!isHeadingTrackON)}
         >
           <Image
             src={HeadingIcon}
