@@ -17,12 +17,31 @@ pub struct NtripCasterConfig {
     pub pass: Option<String>,
 }
 
+async fn wait_shutdown(rx: &mut watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    let _ = rx.wait_for(|&v| v).await;
+}
+
 /// Bind and run the built-in NTRIP v1/v2 caster.
 pub async fn run_ntrip_caster(
     cfg: NtripCasterConfig,
     rtcm_tx: broadcast::Sender<Bytes>,
     status_tx: watch::Sender<RtkBaseStatus>,
     connected_clients: Arc<AtomicUsize>,
+) {
+    let (_tx, rx) = watch::channel(false);
+    run_ntrip_caster_with_shutdown(cfg, rtcm_tx, status_tx, connected_clients, rx).await;
+}
+
+/// Bind and run the built-in NTRIP v1/v2 caster until `shutdown_rx` becomes `true`.
+pub async fn run_ntrip_caster_with_shutdown(
+    cfg: NtripCasterConfig,
+    rtcm_tx: broadcast::Sender<Bytes>,
+    status_tx: watch::Sender<RtkBaseStatus>,
+    connected_clients: Arc<AtomicUsize>,
+    shutdown_rx: watch::Receiver<bool>,
 ) {
     let listener = match TcpListener::bind(cfg.bind_addr).await {
         Ok(l) => l,
@@ -36,7 +55,15 @@ pub async fn run_ntrip_caster(
         cfg.bind_addr,
         cfg.mountpoint
     );
-    run_ntrip_caster_on_listener(listener, cfg, rtcm_tx, status_tx, connected_clients).await;
+    run_ntrip_caster_on_listener_with_shutdown(
+        listener,
+        cfg,
+        rtcm_tx,
+        status_tx,
+        connected_clients,
+        shutdown_rx,
+    )
+    .await;
 }
 
 pub async fn run_ntrip_caster_on_listener(
@@ -46,26 +73,67 @@ pub async fn run_ntrip_caster_on_listener(
     status_tx: watch::Sender<RtkBaseStatus>,
     connected_clients: Arc<AtomicUsize>,
 ) {
+    let (_tx, rx) = watch::channel(false);
+    run_ntrip_caster_on_listener_with_shutdown(
+        listener,
+        cfg,
+        rtcm_tx,
+        status_tx,
+        connected_clients,
+        rx,
+    )
+    .await;
+}
+
+pub async fn run_ntrip_caster_on_listener_with_shutdown(
+    listener: TcpListener,
+    cfg: NtripCasterConfig,
+    rtcm_tx: broadcast::Sender<Bytes>,
+    status_tx: watch::Sender<RtkBaseStatus>,
+    connected_clients: Arc<AtomicUsize>,
+    mut shutdown_rx: watch::Receiver<bool>,
+) {
     let cfg = Arc::new(cfg);
 
     loop {
-        match listener.accept().await {
-            Ok((socket, peer)) => {
-                let cfg = cfg.clone();
-                let rtcm_rx = rtcm_tx.subscribe();
-                let status_tx = status_tx.clone();
-                let clients = connected_clients.clone();
-                tokio::spawn(async move {
-                    if let Err(e) =
-                        handle_client(socket, peer, cfg, rtcm_rx, status_tx, clients).await
-                    {
-                        tracing::debug!("NTRIP client {} disconnected: {}", peer, e);
-                    }
-                });
+        tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => {
+                tracing::info!("RTK NTRIP Caster shutting down...");
+                break;
             }
-            Err(e) => {
-                tracing::warn!("NTRIP accept error: {}", e);
-                tokio::time::sleep(Duration::from_millis(100)).await;
+            accept_res = listener.accept() => {
+                match accept_res {
+                    Ok((socket, peer)) => {
+                        let cfg = cfg.clone();
+                        let rtcm_rx = rtcm_tx.subscribe();
+                        let status_tx = status_tx.clone();
+                        let clients = connected_clients.clone();
+                        let client_shutdown = shutdown_rx.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = handle_client(
+                                socket,
+                                peer,
+                                cfg,
+                                rtcm_rx,
+                                status_tx,
+                                clients,
+                                client_shutdown,
+                            )
+                            .await
+                            {
+                                tracing::debug!("NTRIP client {} disconnected: {}", peer, e);
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        tracing::warn!("NTRIP accept error: {}", e);
+                        tokio::select! {
+                            _ = wait_shutdown(&mut shutdown_rx) => break,
+                            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+                        }
+                    }
+                }
             }
         }
     }
@@ -78,6 +146,7 @@ async fn handle_client(
     mut rtcm_rx: broadcast::Receiver<Bytes>,
     status_tx: watch::Sender<RtkBaseStatus>,
     connected_clients: Arc<AtomicUsize>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
     let _ = socket.set_nodelay(true);
 
@@ -205,6 +274,11 @@ async fn handle_client(
 
     loop {
         tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => {
+                let _ = writer.shutdown().await;
+                break;
+            }
             recv = rtcm_rx.recv() => {
                 match recv {
                     Ok(frame) => {
@@ -308,5 +382,54 @@ mod tests {
         }
 
         caster.abort();
+    }
+
+    #[tokio::test]
+    async fn ntrip_caster_graceful_shutdown_releases_port() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (rtcm_tx, _) = broadcast::channel(16);
+        let (status_tx, _) = watch::channel(RtkBaseStatus::default());
+        let clients = Arc::new(AtomicUsize::new(0));
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+
+        let cfg = NtripCasterConfig {
+            bind_addr: addr,
+            mountpoint: "BASE".to_string(),
+            user: None,
+            pass: None,
+        };
+
+        let caster = tokio::spawn(run_ntrip_caster_on_listener_with_shutdown(
+            listener,
+            cfg,
+            rtcm_tx,
+            status_tx,
+            clients,
+            shutdown_rx,
+        ));
+
+        // Connect an active streaming client
+        let mut c = TcpStream::connect(addr).await.unwrap();
+        c.write_all(b"GET /BASE HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
+            .await
+            .unwrap();
+        let mut hdr = [0u8; 256];
+        let n = tokio::time::timeout(Duration::from_secs(2), c.read(&mut hdr))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&hdr[..n]).contains("200 OK"));
+
+        // Trigger graceful shutdown
+        shutdown_tx.send(true).unwrap();
+        tokio::time::timeout(Duration::from_secs(2), caster)
+            .await
+            .unwrap()
+            .unwrap();
+
+        // Port must be immediately rebindable
+        let rebind = TcpListener::bind(addr).await;
+        assert!(rebind.is_ok(), "Port {} was not released on shutdown", addr);
     }
 }

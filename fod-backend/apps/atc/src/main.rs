@@ -17,9 +17,9 @@ mod services;
 mod sync_client;
 
 use services::{
-    spawn_health_collector, AtcBiteServiceImpl, AtcClearedFodServiceImpl, AtcFodGroupServiceImpl,
-    AtcFodServiceImpl, AtcImageServiceImpl, AtcMissionServiceImpl, AtcRtkServiceImpl,
-    AtcUserServiceImpl,
+    AtcBiteServiceImpl, AtcClearedFodServiceImpl, AtcFodGroupServiceImpl, AtcFodServiceImpl,
+    AtcImageServiceImpl, AtcMissionServiceImpl, AtcRtkServiceImpl, AtcUserServiceImpl,
+    spawn_health_collector,
 };
 use sync_client::SyncClient;
 use zoid_bite::BiteAggregator;
@@ -55,6 +55,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Initializing ATC daemon on {}", addr);
     tracing::info!("Upstream Car replication endpoint: {}", car_url);
 
+    let shutdown_tx = grpc_core::spawn_shutdown_listener("ATC");
+
     // Initialize Database
     let db = match Db::connect(&db_url, 10).await {
         Ok(db) => {
@@ -64,7 +66,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => {
             tracing::warn!(
                 "Could not connect to database ({}): {}. Running with lazy pool if available.",
-                db_url, e
+                db_url,
+                e
             );
             Db::connect(&db_url, 2).await?
         }
@@ -100,7 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let storage_directive_tx = sync_client.storage_directive_sender();
     let sync_client_arc = Arc::new(sync_client);
 
-    tokio::spawn(async move {
+    let sync_task = tokio::spawn(async move {
         sync_client_arc
             .run_replication_loop(
                 cmd_rx,
@@ -115,7 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // BITE Health Aggregator (ATC host + replicated Car health)
     let bite = Arc::new(BiteAggregator::new());
-    spawn_health_collector(car_url.clone(), bite.clone());
+    let health_task = spawn_health_collector(car_url.clone(), bite.clone());
 
     // RTK Base Station Manager & Built-in NTRIP Caster (non-fatal if no GPS attached)
     let rtk_config = zoid_rtk::RtkConfig::from_env();
@@ -131,6 +134,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!("RTK Base Manager disabled via RTK_ENABLED=false");
         None
     };
+
+    let rtk_handle_shutdown = rtk_handle.clone();
 
     // Instantiate gRPC Services
     let bite_svc = AtcBiteServiceImpl::new(bite);
@@ -154,7 +159,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         template_tx,
         storage_directive_tx,
     ));
-    services::mission::spawn_atc_auto_storage_daemon(mission_svc_arc.clone());
+    let auto_storage_task =
+        services::mission::spawn_atc_auto_storage_daemon(mission_svc_arc.clone());
     let image_svc = AtcImageServiceImpl::new(storage);
     let user_svc = AtcUserServiceImpl::new(db.clone(), user_tx);
 
@@ -187,7 +193,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("Starting ATC gRPC server on {}", addr);
 
-    Server::builder()
+    let mut shutdown_rx_server = shutdown_tx.subscribe();
+    let server_fut = Server::builder()
+        .tcp_nodelay(true)
+        .tcp_keepalive(Some(std::time::Duration::from_secs(10)))
+        .http2_keepalive_interval(Some(std::time::Duration::from_secs(10)))
+        .http2_keepalive_timeout(Some(std::time::Duration::from_secs(20)))
         .accept_http1(true)
         .layer(grpc_core::cors_layer())
         .layer(tonic_web::GrpcWebLayer::new())
@@ -212,8 +223,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .max_encoding_message_size(32 * 1024 * 1024),
         )
         .add_service(UserServiceServer::new(user_svc))
-        .serve(addr)
-        .await?;
+        .serve_with_shutdown(addr, async move {
+            grpc_core::recv_shutdown(&mut shutdown_rx_server).await;
+        });
+
+    grpc_core::serve_until_shutdown(
+        "ATC",
+        server_fut,
+        shutdown_tx.subscribe(),
+        std::time::Duration::from_secs(3),
+    )
+    .await;
+
+    // Stop background tasks and release all ports & DB connections cleanly.
+    sync_task.abort();
+    health_task.abort();
+    auto_storage_task.abort();
+
+    if let Some(rtk) = rtk_handle_shutdown {
+        tracing::info!("Stopping RTK Base Manager & NTRIP Caster...");
+        rtk.shutdown(std::time::Duration::from_secs(2)).await;
+    }
+
+    db.close().await;
+    tracing::info!("ATC daemon shutdown complete.");
 
     Ok(())
 }

@@ -38,7 +38,7 @@ impl MissionControlServiceImpl {
 
     /// Spawn a background loop that persists accumulated active mission duration
     /// (`missions.timer` in seconds) every 2 seconds while a mission is active.
-    pub fn start_timer_loop(&self) {
+    pub fn start_timer_loop(&self) -> tokio::task::JoinHandle<()> {
         let svc = self.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
@@ -48,7 +48,7 @@ impl MissionControlServiceImpl {
                     svc.flush_active_timer(false, None).await;
                 }
             }
-        });
+        })
     }
 
     async fn set_timer_anchor(&self, mission_id: i64, now_ms: i64) {

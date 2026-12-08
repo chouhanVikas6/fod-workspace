@@ -7,8 +7,8 @@ use proto_defination::bite::{
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio_stream::wrappers::WatchStream;
 use tokio_stream::StreamExt;
+use tokio_stream::wrappers::WatchStream;
 use tonic::{Request, Response, Status};
 use zoid_bite::BiteAggregator;
 
@@ -64,7 +64,11 @@ async fn read_atc_host_metrics() -> PcHealthMetrics {
                 if name.to_string_lossy().starts_with("thermal_zone") {
                     if let Ok(raw) = tokio::fs::read_to_string(entry.path().join("temp")).await {
                         if let Ok(milli) = raw.trim().parse::<f64>() {
-                            let c = if milli > 1000.0 { milli / 1000.0 } else { milli };
+                            let c = if milli > 1000.0 {
+                                milli / 1000.0
+                            } else {
+                                milli
+                            };
                             if c > max_temp && c < 150.0 {
                                 max_temp = c;
                             }
@@ -84,9 +88,17 @@ async fn read_atc_host_metrics() -> PcHealthMetrics {
             let mut avail_kb = 0.0_f64;
             for line in meminfo.lines() {
                 if let Some(rest) = line.strip_prefix("MemTotal:") {
-                    total_kb = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                    total_kb = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0);
                 } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-                    avail_kb = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                    avail_kb = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0);
                 }
             }
             if total_kb > 0.0 {
@@ -98,7 +110,11 @@ async fn read_atc_host_metrics() -> PcHealthMetrics {
     let mut disk_pct = 0.0;
     #[cfg(unix)]
     {
-        if let Ok(out) = tokio::process::Command::new("df").args(["-P", "/"]).output().await {
+        if let Ok(out) = tokio::process::Command::new("df")
+            .args(["-P", "/"])
+            .output()
+            .await
+        {
             if let Ok(stdout) = String::from_utf8(out.stdout) {
                 if let Some(line) = stdout.lines().nth(1) {
                     if let Some(pct_str) = line.split_whitespace().nth(4) {
@@ -119,13 +135,17 @@ async fn read_atc_host_metrics() -> PcHealthMetrics {
 
 /// Periodically collects ATC host health and pulls Car BITE state so all
 /// collectors can query Car & ATC health from ATC as well as Car.
-pub fn spawn_health_collector(car_url: String, bite: Arc<BiteAggregator>) {
+pub fn spawn_health_collector(
+    car_url: String,
+    bite: Arc<BiteAggregator>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));
         loop {
             tick.tick().await;
             let atc_metrics = read_atc_host_metrics().await;
-            bite.update_pc_health("atc-server".to_string(), atc_metrics).await;
+            bite.update_pc_health("atc-server".to_string(), atc_metrics)
+                .await;
 
             if let Ok(mut client) = BiteServiceClient::connect(car_url.clone()).await {
                 if let Ok(resp) = client
@@ -155,5 +175,5 @@ pub fn spawn_health_collector(car_url: String, bite: Arc<BiteAggregator>) {
                 .await;
             }
         }
-    });
+    })
 }

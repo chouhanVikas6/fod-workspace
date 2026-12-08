@@ -944,7 +944,9 @@ impl MissionService for AtcMissionServiceImpl {
 }
 
 /// Periodically enforces ATC & Car auto-storage policies (every 60s).
-pub fn spawn_atc_auto_storage_daemon(svc: Arc<AtcMissionServiceImpl>) {
+pub fn spawn_atc_auto_storage_daemon(
+    svc: Arc<AtcMissionServiceImpl>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(60));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1057,5 +1059,5 @@ pub fn spawn_atc_auto_storage_daemon(svc: Arc<AtcMissionServiceImpl>) {
                 }
             }
         }
-    });
+    })
 }

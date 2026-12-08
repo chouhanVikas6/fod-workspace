@@ -29,4 +29,9 @@ impl Db {
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }
+
+    /// Close all database pool connections gracefully.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
 }

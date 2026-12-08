@@ -52,6 +52,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Initializing Car daemon on {}", addr);
     tracing::info!("Frames directory: {:?}", frames_dir);
 
+    let shutdown_tx = grpc_core::spawn_shutdown_listener("Car");
+
     // Initialize Database (generous pool so health/mission queries never starve behind ingest)
     let db = match Db::connect(&db_url, 32).await {
         Ok(db) => {
@@ -78,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Optional RTK Rover NTRIP Bridge (ATC NTRIP caster -> Car rover GNSS serial port)
     let rtk_rover_cfg = zoid_rtk::NtripClientConfig::from_env();
-    let _rtk_rover_task = if rtk_rover_cfg.enabled {
+    let rtk_rover_task = if rtk_rover_cfg.enabled {
         tracing::info!(
             "Starting RTK Rover NTRIP bridge (http://{}:{}/{} -> {})",
             rtk_rover_cfg.host,
@@ -106,7 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = db.terminate_mission(active.id).await;
         let _ = db.append_change(1, &active.id.to_string()).await;
     }
-    mission_ctrl_svc.start_timer_loop();
+    let timer_task = mission_ctrl_svc.start_timer_loop();
     let fod_group_svc = FodGroupServiceImpl::new(
         db.clone(),
         storage.clone(),
@@ -175,6 +177,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mission_ctrl_shutdown = mission_ctrl_svc.clone();
     let db_shutdown = db.clone();
 
+    let mut shutdown_rx_server = shutdown_tx.subscribe();
     let server_fut = Server::builder()
         .tcp_nodelay(true)
         .tcp_keepalive(Some(std::time::Duration::from_secs(10)))
@@ -212,17 +215,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .max_encoding_message_size(32 * 1024 * 1024),
         )
         .add_service(UserServiceServer::new(user_svc))
-        .serve(addr);
+        .serve_with_shutdown(addr, async move {
+            grpc_core::recv_shutdown(&mut shutdown_rx_server).await;
+        });
 
-    tokio::select! {
-        res = server_fut => {
-            if let Err(e) = res {
-                tracing::error!("Car gRPC server error: {e}");
-            }
-        }
-        _ = tokio::signal::ctrl_c() => {
-            tracing::info!("Shutdown signal received, stopping Car daemon...");
-        }
+    grpc_core::serve_until_shutdown(
+        "Car",
+        server_fut,
+        shutdown_tx.subscribe(),
+        std::time::Duration::from_secs(3),
+    )
+    .await;
+
+    timer_task.abort();
+    if let Some(task) = rtk_rover_task {
+        task.abort();
     }
 
     // If car is shutting down/stopping, terminate any active mission immediately
@@ -236,6 +243,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = db_shutdown.terminate_mission(active.id).await;
         let _ = db_shutdown.append_change(1, &active.id.to_string()).await;
     }
+
+    db_shutdown.close().await;
+    tracing::info!("Car daemon shutdown complete.");
 
     Ok(())
 }

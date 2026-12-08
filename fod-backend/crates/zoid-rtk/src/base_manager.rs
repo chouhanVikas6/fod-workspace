@@ -132,16 +132,39 @@ fn split_height_hp(alt_m: f64) -> (i32, i8) {
 }
 
 /// Long-running supervised task that owns the ZED-X20P serial link and broadcasts RTCM3 frames.
+async fn wait_shutdown(rx: &mut watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    let _ = rx.wait_for(|&v| v).await;
+}
+
 pub async fn run_base_supervisor(
+    cfg: RtkConfig,
+    rtcm_tx: broadcast::Sender<Bytes>,
+    status_tx: watch::Sender<RtkBaseStatus>,
+    connected_clients: Arc<AtomicUsize>,
+    cmd_rx: mpsc::Receiver<RtkCommand>,
+) {
+    let (_tx, rx) = watch::channel(false);
+    run_base_supervisor_with_shutdown(cfg, rtcm_tx, status_tx, connected_clients, cmd_rx, rx).await;
+}
+
+pub async fn run_base_supervisor_with_shutdown(
     mut cfg: RtkConfig,
     rtcm_tx: broadcast::Sender<Bytes>,
     status_tx: watch::Sender<RtkBaseStatus>,
     connected_clients: Arc<AtomicUsize>,
     mut cmd_rx: mpsc::Receiver<RtkCommand>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let mut backoff_s = 1u64;
 
     loop {
+        if *shutdown_rx.borrow() {
+            break;
+        }
+
         // Drain any commands received while disconnected
         while let Ok(cmd) = cmd_rx.try_recv() {
             reply_disconnected(cmd);
@@ -151,7 +174,13 @@ pub async fn run_base_supervisor(
             s.state = RtkBaseState::Connecting;
         });
 
-        let Some(discovered) = discover_base(&cfg).await else {
+        let discovered = tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => break,
+            res = discover_base(&cfg) => res,
+        };
+
+        let Some(discovered) = discovered else {
             tracing::warn!(
                 "RTK base receiver not found (port={}); retrying in {}s",
                 cfg.port,
@@ -165,6 +194,8 @@ pub async fn run_base_supervisor(
             tokio::pin!(sleep);
             loop {
                 tokio::select! {
+                    biased;
+                    _ = wait_shutdown(&mut shutdown_rx) => return,
                     _ = &mut sleep => break,
                     Some(cmd) = cmd_rx.recv() => reply_disconnected(cmd),
                 }
@@ -201,28 +232,42 @@ pub async fn run_base_supervisor(
 
         // Give Windows USB/FTDI drivers a moment to finish releasing the overlapped
         // handle closed by `discover_base` before reopening the port.
-        tokio::time::sleep(Duration::from_millis(250)).await;
-
-        if let Err(err) = run_connected_session(
-            &mut cfg,
-            &discovered.port_name,
-            discovered.baud,
-            &rtcm_tx,
-            &status_tx,
-            &connected_clients,
-            &mut cmd_rx,
-        )
-        .await
-        {
-            tracing::warn!("RTK base session ended ({}): reconnecting...", err);
-            update_status(&status_tx, &connected_clients, |s| {
-                s.state = RtkBaseState::Error(err.to_string());
-            });
+        tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => break,
+            _ = tokio::time::sleep(Duration::from_millis(250)) => {}
         }
 
-        tokio::time::sleep(Duration::from_secs(backoff_s)).await;
+        tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => break,
+            res = run_connected_session(
+                &mut cfg,
+                &discovered.port_name,
+                discovered.baud,
+                &rtcm_tx,
+                &status_tx,
+                &connected_clients,
+                &mut cmd_rx,
+            ) => {
+                if let Err(err) = res {
+                    tracing::warn!("RTK base session ended ({}): reconnecting...", err);
+                    update_status(&status_tx, &connected_clients, |s| {
+                        s.state = RtkBaseState::Error(err.to_string());
+                    });
+                }
+            }
+        }
+
+        tokio::select! {
+            biased;
+            _ = wait_shutdown(&mut shutdown_rx) => break,
+            _ = tokio::time::sleep(Duration::from_secs(backoff_s)) => {}
+        }
         backoff_s = (backoff_s * 2).min(5);
     }
+
+    tracing::info!("RTK base supervisor stopped");
 }
 
 fn reply_disconnected(cmd: RtkCommand) {
