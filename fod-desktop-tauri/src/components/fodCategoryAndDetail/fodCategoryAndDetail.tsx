@@ -1,7 +1,8 @@
-﻿
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { RxCross1 } from "react-icons/rx";
+import { FiX } from "react-icons/fi";
 import { HiOutlineCheck } from "react-icons/hi";
 import { GiCardPickup } from "react-icons/gi";
 import FodListcard from "./fodListCard";
@@ -260,7 +261,7 @@ const FodCategoryAndDetail = () => {
           <div className="h-full flex flex-col">
             {/* Drawer Header */}
             <div className="h-12 px-4 flex items-center justify-between border-b border-slate-200 dark:border-[#252B35] bg-slate-50 dark:bg-[#181C23] shrink-0">
-              <span className="text-xs font-bold text-slate-900 dark:text-white tracking-wide uppercase">
+              <span className="text-sm font-bold text-slate-900 dark:text-white tracking-wide uppercase">
                 {selectedListTitle()}
               </span>
 
@@ -268,9 +269,10 @@ const FodCategoryAndDetail = () => {
                 type="button"
                 title="Close drawer"
                 className="w-7 h-7 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => dispatch(setSideBarVisibility(false))}
               >
-                <RxCross1 className="w-3.5 h-3.5" />
+                <FiX className="w-[18px] h-[18px]" />
               </button>
             </div>
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
+import { Route } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import * as turf from "@turf/turf";
@@ -14,6 +15,7 @@ import {
   RxTrash,
   RxBookmark,
   RxReset,
+  RxChevronDown,
 } from "react-icons/rx";
 import RestPath from "@/constants/apiPaths";
 import { start_Mission } from "@/store/slices/missionState-slice";
@@ -50,6 +52,7 @@ export interface MissionTemplateItem {
   pass: number;
   overlap: number;
   direction?: "LENGTHWISE" | "CROSSWISE";
+  primaryWaypoint?: number;
   reverse?: boolean;
   boundaryPoints: BoundaryPoint[];
   isCustom?: boolean;
@@ -212,10 +215,34 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
 
   // Creator state
   const [creatorName, setCreatorName] = useState<string>("Runway Extension Scan");
-  const [creatorType, setCreatorType] = useState<"RUNWAY" | "TAXIWAY" | "APRON" | "CUSTOM">("RUNWAY");
+  const [creatorType] = useState<"RUNWAY" | "TAXIWAY" | "APRON" | "CUSTOM">("RUNWAY");
+  const [primaryWaypointIdx, setPrimaryWaypointIdx] = useState<number>(0);
   const [creatorPoints, setCreatorPoints] = useState<BoundaryPoint[]>(
     DEFAULT_TEMPLATES[0].boundaryPoints
   );
+  const [manualLat, setManualLat] = useState<string>("");
+  const [manualLon, setManualLon] = useState<string>("");
+
+  const handleAddManualPoint = () => {
+    const lat = Number(manualLat.trim());
+    const lon = Number(manualLon.trim());
+    if (
+      !manualLat.trim() ||
+      !manualLon.trim() ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      lat < -90 ||
+      lat > 90 ||
+      lon < -180 ||
+      lon > 180
+    ) {
+      toast.error("Enter valid latitude (-90 to 90) and longitude (-180 to 180).");
+      return;
+    }
+    setCreatorPoints((prev) => [...prev, { lat, lon }]);
+    setManualLat("");
+    setManualLon("");
+  };
   const [speed, setSpeed] = useState<number>(SPEED_RANGE.default);
   const [pass, setPass] = useState<number>(PASS_RANGE.default);
   const [overlap, setOverlap] = useState<number>(OVERLAP_RANGE.default);
@@ -228,6 +255,8 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
   // Map references
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
+  const vertexMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const waypointMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const [mapLoaded, setMapLoaded] = useState<boolean>(false);
 
   // Active template reference
@@ -239,6 +268,12 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
     );
   }, [templates, selectedTemplateId]);
 
+  useEffect(() => {
+    setPrimaryWaypointIdx((prev) =>
+      creatorPoints.length === 0 ? 0 : Math.min(prev, creatorPoints.length - 1)
+    );
+  }, [creatorPoints.length]);
+
   // Synchronize parameters when pre-existing template selection changes
   useEffect(() => {
     if (activeTab === "PE" && currentTemplate) {
@@ -247,6 +282,8 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       setOverlap(currentTemplate.overlap);
       setDirection(currentTemplate.direction || "LENGTHWISE");
       setReversePath(currentTemplate.reverse || false);
+    } else if (activeTab === "CN") {
+      setPass(1);
     }
   }, [selectedTemplateId, activeTab]);
 
@@ -404,6 +441,10 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       clearTimeout(t1);
       clearTimeout(t2);
       if (ro) ro.disconnect();
+      vertexMarkersRef.current.forEach((mk) => mk.remove());
+      vertexMarkersRef.current = [];
+      waypointMarkersRef.current.forEach((mk) => mk.remove());
+      waypointMarkersRef.current = [];
       try {
         m.remove();
       } catch {}
@@ -523,10 +564,10 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       });
     }
 
-    // 3. Vertex Points GeoJSON
+    // 3. Vertex Points GeoJSON & V1..Vn Markers
     const pointsFeatures = activeBoundaryPoints.map((p, idx) => ({
       type: "Feature",
-      properties: { label: `${idx + 1}` },
+      properties: { label: `V${idx + 1}` },
       geometry: { type: "Point", coordinates: [p.lon, p.lat] },
     }));
 
@@ -551,6 +592,56 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
         },
       });
     }
+
+    vertexMarkersRef.current.forEach((mk) => mk.remove());
+    vertexMarkersRef.current = activeBoundaryPoints.map((p, idx) => {
+      const el = document.createElement("div");
+      el.className =
+        "px-1.5 py-0.5 rounded-full bg-[#0F172A]/90 text-white text-[10px] font-bold font-mono leading-none border border-[#60A5FA] shadow-md pointer-events-none select-none";
+      el.textContent = `V${idx + 1}`;
+      return new mapboxgl.Marker({ element: el, anchor: "bottom", offset: [0, -10] })
+        .setLngLat([p.lon, p.lat])
+        .addTo(m);
+    });
+
+    // 4. Waypoints GeoJSON & W1..Wn Markers
+    const waypoints = extractWaypointsFromPathLines(calculatedPathLines);
+    const waypointsData: any = {
+      type: "FeatureCollection",
+      features: waypoints.map((wp, idx) => ({
+        type: "Feature",
+        properties: { label: `W${idx + 1}` },
+        geometry: { type: "Point", coordinates: [wp.lon, wp.lat] },
+      })),
+    };
+
+    if (m.getSource("waypoints-source")) {
+      (m.getSource("waypoints-source") as mapboxgl.GeoJSONSource).setData(waypointsData);
+    } else {
+      m.addSource("waypoints-source", { type: "geojson", data: waypointsData });
+      m.addLayer({
+        id: "waypoints-circle",
+        type: "circle",
+        source: "waypoints-source",
+        paint: {
+          "circle-radius": 3.5,
+          "circle-color": "#F59E0B",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
+
+    waypointMarkersRef.current.forEach((mk) => mk.remove());
+    waypointMarkersRef.current = waypoints.map((wp, idx) => {
+      const el = document.createElement("div");
+      el.className =
+        "px-1 py-0.5 rounded bg-[#F59E0B] text-slate-950 text-[9px] font-bold font-mono leading-none border border-white/80 shadow-sm pointer-events-none select-none";
+      el.textContent = `W${idx + 1}`;
+      return new mapboxgl.Marker({ element: el, anchor: "left", offset: [7, 0] })
+        .setLngLat([wp.lon, wp.lat])
+        .addTo(m);
+    });
 
     // Fit map bounds to active boundary if available
     if (activeBoundaryPoints.length >= 2) {
@@ -580,6 +671,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       direction,
       reverse: reversePath,
       boundaryPoints: [...creatorPoints],
+      primaryWaypoint: primaryWaypointIdx,
       isCustom: true,
     };
 
@@ -711,7 +803,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-white dark:bg-[#292D33] border-b border-slate-200 dark:border-[#373C43] shrink-0">
         <div className="flex items-center space-x-3 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#4C9FE8]/15 text-[#4C9FE8] border border-[#4C9FE8]/30 flex items-center justify-center shrink-0">
-            <RxLayers className="w-4 h-4" />
+            <Route className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight truncate">
@@ -885,18 +977,6 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                     <span>Rotate 90&deg;</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setReversePath((prev) => !prev)}
-                    className={`bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md font-bold text-xs px-2.5 py-1.5 rounded-xl border shadow-sm active:scale-95 transition-all cursor-pointer ${
-                      reversePath
-                        ? "border-[#4C9FE8] text-[#4C9FE8] bg-[#4C9FE8]/15"
-                        : "border-slate-200/90 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
-                    }`}
-                    title="Reverse start point / traversal order"
-                  >
-                    {reversePath ? "Reversed" : "Reverse"}
-                  </button>
                 </div>
               </>
             )}
@@ -905,23 +985,6 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
             {activeTab === "CN" && (
               <>
                 <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center gap-2">
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const idx = Number(e.target.value);
-                      if (!Number.isNaN(idx) && DEFAULT_TEMPLATES[idx]) {
-                        setCreatorPoints(DEFAULT_TEMPLATES[idx].boundaryPoints);
-                      }
-                    }}
-                    className="bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-semibold text-xs px-2.5 py-1.5 rounded-xl border border-slate-200/90 dark:border-white/15 shadow-sm focus:outline-none cursor-pointer"
-                    title="Load boundary preset"
-                  >
-                    <option value="" disabled>
-                      Presets
-                    </option>
-                    <option value="0">Runway Preset</option>
-                    <option value="1">Taxiway Preset</option>
-                  </select>
 
                   {creatorPoints.length > 0 && (
                     <button
@@ -948,24 +1011,13 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                   <button
                     type="button"
                     onClick={() => setDirection((prev) => (prev === "LENGTHWISE" ? "CROSSWISE" : "LENGTHWISE"))}
-                    className="bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md hover:bg-[#4C9FE8]/10 text-[#4C9FE8] font-bold text-xs px-2.5 py-1.5 rounded-xl border border-[#4C9FE8]/40 shadow-sm active:scale-95 transition-all cursor-pointer"
+                    className="bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md hover:bg-[#4C9FE8]/10 text-[#4C9FE8] font-bold text-xs px-3 py-1.5 rounded-xl border border-[#4C9FE8]/40 shadow-sm active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
                     title={"Rotate sweep path direction 90\u00B0"}
                   >
-                    Rotate 90
+                    <RxReload className="w-3.5 h-3.5" />
+                    <span>Rotate 90&deg;</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setReversePath((prev) => !prev)}
-                    className={`bg-white/95 dark:bg-[#1E2228]/90 backdrop-blur-md font-bold text-xs px-2.5 py-1.5 rounded-xl border shadow-sm active:scale-95 transition-all cursor-pointer ${
-                      reversePath
-                        ? "border-[#4C9FE8] text-[#4C9FE8] bg-[#4C9FE8]/15"
-                        : "border-slate-200/90 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
-                    }`}
-                    title="Reverse start point / traversal order"
-                  >
-                    {reversePath ? "Reversed" : "Reverse"}
-                  </button>
                 </div>
 
                 {/* Path Legend */}
@@ -995,20 +1047,9 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
 
           {/* Bottom Control Bar in PE (Compact single-row matching reference) */}
           {activeTab === "PE" && (
-            <div className="bg-white dark:bg-[#292D33] rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-[#373C43] shadow-xs flex flex-wrap items-center justify-between gap-3 shrink-0">
-              {/* Left: Primary Launch Button */}
-              <button
-                type="button"
-                onClick={() => handleLaunchMission()}
-                disabled={apiLoading}
-                className="px-5 py-2.5 bg-[#4C9FE8] hover:bg-[#3B91DC] text-white font-bold text-xs sm:text-sm rounded-lg shadow active:scale-[0.98] transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50 shrink-0"
-              >
-                <RxPlay className="w-4 h-4" />
-                <span>{apiLoading ? "Launching..." : "Launch Mission"}</span>
-              </button>
-
-              {/* Center: Sliders, Passes & Telemetry */}
-              <div className="flex flex-wrap items-center gap-4 lg:gap-5">
+            <div className="bg-white dark:bg-[#292D33] rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-[#373C43] shadow-xs flex flex-wrap items-center justify-between gap-4 sm:gap-6 shrink-0">
+              {/* Left: Sliders & Telemetry */}
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6 lg:gap-8 xl:gap-10">
                 {/* Inspection Speed */}
                 <div className="flex flex-col space-y-1">
                   <div className="flex items-center justify-between gap-3">
@@ -1025,7 +1066,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                     max={SPEED_RANGE.max}
                     value={speed}
                     onChange={(e) => setSpeed(Number(e.target.value))}
-                    className="w-28 sm:w-32 accent-[#4C9FE8] cursor-pointer"
+                    className="w-28 sm:w-32 lg:w-36 accent-[#4C9FE8] cursor-pointer"
                   />
                 </div>
 
@@ -1045,35 +1086,12 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                     max={OVERLAP_RANGE.max}
                     value={overlap}
                     onChange={(e) => setOverlap(Number(e.target.value))}
-                    className="w-28 sm:w-32 accent-[#4C9FE8] cursor-pointer"
+                    className="w-28 sm:w-32 lg:w-36 accent-[#4C9FE8] cursor-pointer"
                   />
                 </div>
 
-                {/* Passes */}
-                <div className="flex flex-col space-y-1">
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-[#8C939C] uppercase tracking-wider">
-                    Passes
-                  </span>
-                  <div className="flex items-center space-x-1">
-                    {[1, 2, 3].map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setPass(p)}
-                        className={`w-7 h-7 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                          pass === p
-                            ? "bg-[#4C9FE8] text-white border-[#4C9FE8] shadow-xs"
-                            : "bg-slate-50 dark:bg-[#22262B] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                        }`}
-                      >
-                        {p}x
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Telemetry Stats */}
-                <div className="hidden xl:flex items-center space-x-4 pl-3 border-l border-slate-200 dark:border-[#373C43] text-xs">
+                <div className="hidden xl:flex items-center gap-5 2xl:gap-7 pl-5 border-l border-slate-200 dark:border-[#373C43] text-xs">
                   <div>
                     <span className="text-slate-400 dark:text-[#8C939C] block text-[10px] uppercase font-bold">Area</span>
                     <span className="font-bold font-mono text-slate-800 dark:text-white">{stats.areaFormatted}</span>
@@ -1089,293 +1107,316 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                 </div>
               </div>
 
-              {/* Right: Path Direction Toggle */}
-              <div className="flex items-center space-x-1.5 shrink-0 ml-auto">
-                <button
-                  type="button"
-                  onClick={() => setDirection("LENGTHWISE")}
-                  className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer flex items-center gap-1.5 ${
-                    direction === "LENGTHWISE"
-                      ? "bg-[#4C9FE8]/15 text-[#4C9FE8] border-[#4C9FE8] shadow-xs"
-                      : "bg-slate-50 dark:bg-[#22262B] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                  }`}
-                  title="Lengthwise (Optimal, sweeps along length with fewest turns)"
-                >
-                  <span>â†•</span>
-                  <span>Lengthwise</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDirection("CROSSWISE")}
-                  className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer flex items-center gap-1.5 ${
-                    direction === "CROSSWISE"
-                      ? "bg-[#4C9FE8]/15 text-[#4C9FE8] border-[#4C9FE8] shadow-xs"
-                      : "bg-slate-50 dark:bg-[#22262B] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                  }`}
-                  title="Crosswise (Transverse, sweeps across width)"
-                >
-                  
-                  <span>Crosswise</span>
-                </button>
-              </div>
+              {/* Right: Primary Launch Button */}
+              <button
+                type="button"
+                onClick={() => handleLaunchMission()}
+                disabled={apiLoading}
+                className="ml-auto px-5 py-2.5 bg-[#4C9FE8] hover:bg-[#3B91DC] text-white font-bold text-xs sm:text-sm rounded-lg shadow active:scale-[0.98] transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <RxPlay className="w-4 h-4" />
+                <span>{apiLoading ? "Launching..." : "Launch Mission"}</span>
+              </button>
             </div>
           )}
         </div>
-
         {/* ========================================================================= */}
         {/* COLUMN 3 (RIGHT): CREATOR PARAMETERS (When in CN mode)                    */}
         {/* ========================================================================= */}
         {activeTab === "CN" && (
-          <div className="w-full md:w-[320px] lg:w-[340px] max-h-[45%] md:max-h-none bg-white dark:bg-[#292D33] border-t md:border-t-0 md:border-l border-slate-200 dark:border-[#373C43] p-4 flex flex-col gap-3.5 overflow-y-auto shrink-0">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
-                New Template Details
-              </span>
-              <div className="space-y-2.5 mt-2">
-                <div>
-                  <label className="text-xs font-semibold text-slate-600 dark:text-[#9EA4B0]">Template Name</label>
-                  <input
-                    type="text"
-                    value={creatorName}
-                    onChange={(e) => setCreatorName(e.target.value)}
-                    placeholder="e.g. Runway 09 East Extension"
-                    className="w-full mt-1 px-3 py-2 text-xs font-medium bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#454B53] text-slate-900 dark:text-slate-100 rounded-lg focus:border-[#4C9FE8] focus:outline-none"
-                  />
-                </div>
+          <div className="w-full md:w-[320px] lg:w-[344px] max-h-[45%] md:max-h-none bg-white dark:bg-[#292D33] border-t md:border-t-0 md:border-l border-slate-200 dark:border-[#373C43] flex flex-col overflow-hidden shrink-0">
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600/60">
 
-                <div>
-                  <label className="text-xs font-semibold text-slate-600 dark:text-[#9EA4B0]">Area Category</label>
-                  <select
-                    value={creatorType}
-                    onChange={(e) => setCreatorType(e.target.value as any)}
-                    className="w-full mt-1 px-3 py-2 text-xs font-medium bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#454B53] text-slate-900 dark:text-slate-100 rounded-lg focus:border-[#4C9FE8] focus:outline-none"
+              {/* Template Name */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
+                  Template Name
+                </label>
+                <input
+                  type="text"
+                  value={creatorName}
+                  onChange={(e) => setCreatorName(e.target.value)}
+                  placeholder="e.g. Runway 09 East Extension"
+                  className="w-full px-3 py-2 text-xs font-medium bg-slate-50 dark:bg-[#22262B] border border-slate-200 dark:border-[#373C43] text-slate-900 dark:text-slate-100 rounded-xl focus:border-[#4C9FE8] focus:bg-white dark:focus:bg-[#1E2228] focus:outline-none transition-colors"
+                />
+              </div>
+
+              {/* Boundary Vertices */}
+              <div className="p-3 bg-slate-50/90 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
+                    Polygon Vertices ({creatorPoints.length})
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                      creatorPoints.length >= 3
+                        ? "bg-[#01B656]/12 text-[#01B656] border border-[#01B656]/25"
+                        : "bg-[#E5A12B]/12 text-[#E5A12B] border border-[#E5A12B]/25"
+                    }`}
                   >
-                    <option value="RUNWAY">Runway</option>
-                    <option value="TAXIWAY">Taxiway</option>
-                    <option value="APRON">Apron / Parking</option>
-                    <option value="CUSTOM">Custom Inspection Area</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Boundary Points Summary */}
-            <div className="p-3 bg-slate-50 dark:bg-[#22262B] border border-slate-200 dark:border-[#373C43] rounded-xl space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-                <span>Polygon Vertices ({creatorPoints.length})</span>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                    creatorPoints.length >= 3
-                      ? "bg-[#01B656]/15 text-[#01B656] border border-[#01B656]/30"
-                      : "bg-[#E5A12B]/15 text-[#E5A12B] border border-[#E5A12B]/30"
-                  }`}
-                >
-                  {creatorPoints.length >= 3 ? "Valid Polygon" : "Needs 3+ points"}
-                </span>
-              </div>
-
-              <div className="space-y-1 text-[11px] font-mono text-slate-600 dark:text-slate-300 max-h-24 overflow-y-auto">
-                {creatorPoints.length === 0 ? (
-                  <p className="text-slate-400 dark:text-[#8C939C] font-sans text-xs italic py-2 text-center">
-                    Click the map to add polygon vertices (3+ points), or select a preset above.
-                  </p>
-                ) : (
-                  creatorPoints.map((p, idx) => (
-                    <div key={idx} className="flex justify-between items-center py-0.5 border-b border-slate-200/70 dark:border-[#373C43] last:border-0 gap-2">
-                      <span className="font-bold text-slate-800 dark:text-white">Point #{idx + 1}</span>
-                      <span className="ml-auto">
-                        {p.lat.toFixed(5)}, {p.lon.toFixed(5)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setCreatorPoints((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-[#D51F32] px-1 font-sans cursor-pointer"
-                        title={`Remove Point #${idx + 1}`}
-                      >
-                        <RxCross2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Mission Parameters */}
-            <div className="space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
-                Path &amp; Speed Controls
-              </span>
-
-              {/* Speed */}
-              <div>
-                <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  <span>Inspection Speed</span>
-                  <span className="font-mono text-[#4C9FE8] font-bold">{speed} km/h</span>
-                </div>
-                <input
-                  type="range"
-                  min={SPEED_RANGE.min}
-                  max={SPEED_RANGE.max}
-                  value={speed}
-                  onChange={(e) => setSpeed(Number(e.target.value))}
-                  className="w-full accent-[#4C9FE8] cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
-                  <span>{SPEED_RANGE.min} km/h (Slow)</span>
-                  <span>{SPEED_RANGE.max} km/h (Fast)</span>
-                </div>
-              </div>
-
-              {/* Overlap */}
-              <div>
-                <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  <span>Swath Overlap</span>
-                  <span className="font-mono text-[#4C9FE8] font-bold">{overlap}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={OVERLAP_RANGE.min}
-                  max={OVERLAP_RANGE.max}
-                  value={overlap}
-                  onChange={(e) => setOverlap(Number(e.target.value))}
-                  className="w-full accent-[#4C9FE8] cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
-                  <span>10% (Wide)</span>
-                  <span>50% (Dense)</span>
-                </div>
-              </div>
-
-              {/* Passes */}
-              <div>
-                <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  <span>Pass Count</span>
-                  <span className="font-mono text-[#4C9FE8] font-bold">{pass} Pass(es)</span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[1, 2, 3].map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPass(p)}
-                      className={`py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                        pass === p
-                          ? "bg-[#4C9FE8] text-white border-[#4C9FE8] shadow-xs"
-                          : "bg-slate-50 dark:bg-[#22262B] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                      }`}
-                    >
-                      {p}x
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Sweep Path Orientation & Direction */}
-              <div>
-                <div className="flex justify-between items-center text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-                  <span>Sweep Path Orientation</span>
-                  <span className="text-[10px] uppercase font-bold text-[#4C9FE8] bg-[#4C9FE8]/15 border border-[#4C9FE8]/30 px-2 py-0.5 rounded">
-                    {direction === "LENGTHWISE" ? "Lengthwise" : "Crosswise"}
+                    {creatorPoints.length >= 3 ? "Valid Polygon" : "Needs 3+ points"}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDirection("LENGTHWISE")}
-                    className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer ${
-                      direction === "LENGTHWISE"
-                        ? "bg-[#4C9FE8] text-white border-[#4C9FE8] shadow-xs"
-                        : "bg-slate-50 dark:bg-[#22262B] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                    }`}
-                  >
-                    <span>Lengthwise</span>
-                    <span className={`text-[9px] font-normal ${direction === "LENGTHWISE" ? "text-white/85" : "text-slate-400 dark:text-[#8C939C]"}`}>
-                      Fewest turns
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDirection("CROSSWISE")}
-                    className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer ${
-                      direction === "CROSSWISE"
-                        ? "bg-[#4C9FE8] text-white border-[#4C9FE8] shadow-xs"
-                        : "bg-slate-50 dark:bg-[#22262B] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#373C43] hover:bg-slate-100 dark:hover:bg-[#353A42]"
-                    }`}
-                  >
-                    <span>Crosswise</span>
-                    <span className={`text-[9px] font-normal ${direction === "CROSSWISE" ? "text-white/85" : "text-slate-400 dark:text-[#8C939C]"}`}>
-                      Transverse
-                    </span>
-                  </button>
+
+                <div className="space-y-1.5 text-[11px] font-mono max-h-40 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                  {creatorPoints.length === 0 ? (
+                    <p className="text-slate-400 dark:text-[#8C939C] font-sans text-[11px] italic py-3 text-center bg-white/60 dark:bg-[#1E2228]/60 rounded-lg border border-dashed border-slate-200 dark:border-[#373C43]">
+                      Click the map or enter lat/lon below to add vertices.
+                    </p>
+                  ) : (
+                    creatorPoints.map((p, idx) => {
+                      const isPrimary = idx === primaryWaypointIdx;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => setPrimaryWaypointIdx(idx)}
+                          className={`group flex items-center py-1.5 px-2 rounded-lg border transition-all cursor-pointer gap-2 ${
+                            isPrimary
+                              ? "bg-[#4C9FE8]/[0.07] dark:bg-[#4C9FE8]/[0.12] border-[#4C9FE8]/40"
+                              : "bg-white dark:bg-[#1E2228] border-slate-200/70 dark:border-[#373C43]/80 hover:border-slate-300 dark:hover:border-slate-600"
+                          }`}
+                        >
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              isPrimary
+                                ? "bg-[#4C9FE8] text-white"
+                                : "bg-[#4C9FE8]/12 text-[#4C9FE8]"
+                            }`}
+                          >
+                            V{idx + 1}
+                          </span>
+                          <span className="ml-auto text-slate-700 dark:text-slate-200 tabular-nums text-[11px]">
+                            {p.lat.toFixed(5)}, {p.lon.toFixed(5)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCreatorPoints((prev) => prev.filter((_, i) => i !== idx));
+                            }}
+                            className="text-slate-300 dark:text-slate-600 group-hover:text-slate-400 hover:!text-[#D51F32] p-0.5 rounded font-sans cursor-pointer transition-colors"
+                            title={`Remove V${idx + 1}`}
+                          >
+                            <RxCross2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
-                <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-200 dark:border-[#373C43] text-[11px] text-slate-500 dark:text-[#8C939C]">
-                  <span>Reverse sweep sequence</span>
+                {/* Manual Lat / Lon Add Row */}
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <div className="flex-1 min-w-0 grid grid-cols-2 bg-white dark:bg-[#1E2228] border border-slate-200 dark:border-[#373C43] rounded-lg overflow-hidden focus-within:border-[#4C9FE8] transition-colors">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={manualLat}
+                      onChange={(e) => setManualLat(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddManualPoint();
+                        }
+                      }}
+                      placeholder="Lat"
+                      aria-label="Manual latitude"
+                      className="w-full min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-transparent text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none border-r border-slate-200 dark:border-[#373C43]"
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={manualLon}
+                      onChange={(e) => setManualLon(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddManualPoint();
+                        }
+                      }}
+                      placeholder="Lon"
+                      aria-label="Manual longitude"
+                      className="w-full min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-transparent text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                    />
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setReversePath((prev) => !prev)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
-                      reversePath
-                        ? "bg-[#4C9FE8] text-white"
-                        : "bg-slate-100 dark:bg-[#353A42] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#454B53]"
-                    }`}
+                    onClick={handleAddManualPoint}
+                    className="px-3 py-1.5 bg-[#4C9FE8] hover:bg-[#3B91DC] active:scale-95 text-white text-[11px] font-semibold rounded-lg shrink-0 cursor-pointer transition-all shadow-xs"
                   >
-                    {reversePath ? "Reversed (ON)" : "Normal"}
+                    + Add
                   </button>
+                </div>
+              </div>
+
+              {/* Speed & Overlap */}
+              <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-3">
+                {/* Speed */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Inspection Speed</span>
+                    <span className="font-mono text-[#4C9FE8] font-semibold">{speed} km/h</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={SPEED_RANGE.min}
+                    max={SPEED_RANGE.max}
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
+                    <span>{SPEED_RANGE.min} km/h</span>
+                    <span>{SPEED_RANGE.max} km/h</span>
+                  </div>
+                </div>
+
+                {/* Overlap */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Swath Overlap</span>
+                    <span className="font-mono text-[#4C9FE8] font-semibold">{overlap}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={OVERLAP_RANGE.min}
+                    max={OVERLAP_RANGE.max}
+                    value={overlap}
+                    onChange={(e) => setOverlap(Number(e.target.value))}
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
+                    <span>{OVERLAP_RANGE.min}% (Wide)</span>
+                    <span>{OVERLAP_RANGE.max}% (Dense)</span>
+                  </div>
+                </div>
+              </div>
+
+
+              {/* Primary Waypoint Box */}
+              <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
+                  Primary Waypoint
+                </label>
+                <div className="relative w-full">
+                  <select
+                    value={creatorPoints.length > 0 ? primaryWaypointIdx : ""}
+                    onChange={(e) => setPrimaryWaypointIdx(Number(e.target.value))}
+                    disabled={creatorPoints.length === 0}
+                    className="w-full appearance-none pl-3 pr-8 py-1.5 text-[11px] font-semibold font-mono bg-white dark:bg-[#1E2228] border border-slate-200 dark:border-[#373C43] text-slate-800 dark:text-slate-100 rounded-lg focus:border-[#4C9FE8] focus:outline-none disabled:opacity-50 cursor-pointer transition-colors"
+                  >
+                    {creatorPoints.length === 0 ? (
+                      <option value="">No vertices added yet</option>
+                    ) : (
+                      creatorPoints.map((p, idx) => (
+                        <option key={idx} value={idx}>
+                          V{idx + 1} ({p.lat.toFixed(5)}, {p.lon.toFixed(5)})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <RxChevronDown className="pointer-events-none w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-3">
+                {/* Passes */}
+                <div className="space-y-1.5">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Pass Count</span>
+                    <span className="font-mono text-[#4C9FE8] font-semibold">{pass}x</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-[#1B1F24]">
+                    {[1, 2, 3].map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPass(p)}
+                        className={`py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                          pass === p
+                            ? "bg-[#4C9FE8] text-white shadow-xs"
+                            : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {p}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Sweep Path Orientation */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+                    Sweep Path Orientation
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-[#1B1F24]">
+                    <button
+                      type="button"
+                      onClick={() => setDirection("LENGTHWISE")}
+                      className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                        direction === "LENGTHWISE"
+                          ? "bg-[#4C9FE8] text-white shadow-xs"
+                          : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      Lengthwise
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirection("CROSSWISE")}
+                      className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                        direction === "CROSSWISE"
+                          ? "bg-[#4C9FE8] text-white shadow-xs"
+                          : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      Crosswise
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Calculated Metrics Card */}
+              <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-2">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
+                  Sweep Telemetry
+                </span>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#373C43]">
+                    <span className="text-slate-400 dark:text-[#8C939C] block text-[10px]">Total Area</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-white">{stats.areaFormatted}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#373C43]">
+                    <span className="text-slate-400 dark:text-[#8C939C] block text-[10px]">Path Length</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-white">{stats.distFormatted}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#373C43]">
+                    <span className="text-slate-400 dark:text-[#8C939C] block text-[10px]">Sweeps</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-white">{stats.sweepsCount}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#373C43]">
+                    <span className="text-slate-400 dark:text-[#8C939C] block text-[10px]">Est. Time</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-white">{stats.durationFormatted}</span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Calculated Metrics Card */}
-            <div className="p-3 bg-[#4C9FE8]/10 border border-[#4C9FE8]/30 rounded-xl space-y-1.5 text-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#4C9FE8]">
-                Calculated Sweep Telemetry
-              </span>
-              <div className="grid grid-cols-2 gap-2 pt-1 font-mono">
-                <div>
-                  <span className="text-slate-500 dark:text-[#8C939C] block text-[10px]">Total Area</span>
-                  <span className="font-bold text-slate-800 dark:text-white">{stats.areaFormatted}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-[#8C939C] block text-[10px]">Path Length</span>
-                  <span className="font-bold text-slate-800 dark:text-white">{stats.distFormatted}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-[#8C939C] block text-[10px]">Number of Sweeps</span>
-                  <span className="font-bold text-slate-800 dark:text-white">{stats.sweepsCount}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-[#8C939C] block text-[10px]">Estimated Time</span>
-                  <span className="font-bold text-slate-800 dark:text-white">{stats.durationFormatted}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="mt-auto pt-2 flex flex-col gap-2">
+            {/* Pinned Save Footer */}
+            <div className="px-3.5 py-3 border-t border-slate-200/80 dark:border-[#373C43] bg-white dark:bg-[#292D33] shrink-0">
               <button
                 type="button"
                 onClick={handleSaveTemplate}
                 disabled={creatorPoints.length < 3}
-                className="w-full py-2.5 px-4 bg-slate-100 dark:bg-[#353A42] hover:bg-slate-200 dark:hover:bg-[#454B53] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#454B53] font-bold text-xs rounded-lg transition-all shadow-xs active:scale-95 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 px-4 bg-[#4C9FE8] hover:bg-[#3B91DC] text-white font-bold text-xs sm:text-sm rounded-lg shadow active:scale-[0.98] transition-all flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
               >
-                <RxBookmark className="w-4 h-4 text-[#4C9FE8]" />
+                <RxBookmark className="w-4 h-4" />
                 <span>Save Template</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleLaunchMission()}
-                disabled={apiLoading || creatorPoints.length < 3}
-                className="w-full py-2.5 px-4 bg-[#4C9FE8] hover:bg-[#3B91DC] text-white font-bold text-xs rounded-lg transition-all shadow active:scale-95 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
-              >
-                <RxPlay className="w-4 h-4" />
-                <span>{apiLoading ? "Launching..." : "Launch This Mission"}</span>
               </button>
             </div>
           </div>
         )}
-
         {/* ========================================================================= */}
         {/* COLUMN 3 (RIGHT): FREE RUN PARAMETERS (When in FR mode)                   */}
         {/* ========================================================================= */}

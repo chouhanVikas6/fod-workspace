@@ -4,16 +4,18 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   Fod_FodId,
 } from "@/utils/FodParser";
-import { MdKeyboardArrowLeft } from "react-icons/md";
+
 import { HiOutlineCheck } from "react-icons/hi";
 import { RxCross1 } from "react-icons/rx";
 import { BsCamera } from "react-icons/bs";
 import { GiCardPickup } from "react-icons/gi";
 import { acceptFod } from "@/store/actions/FodActions";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiX } from "react-icons/fi";
 import {
   close_SideBarFodDetail,
   selectFrame_SideBar,
+  reset_SelectedFod,
+  setSideBarVisibility,
 } from "@/store/slices/selectedFod-slice";
 import { setFodStatus } from "@/store/actions/SelectedFod";
 import Image from "next/image";
@@ -73,40 +75,59 @@ const FodDetail = () => {
   }, [safeFod]);
 
   return (
-    <div className="h-full w-full min-w-0 px-2 sm:px-3 py-2 sm:py-3 flex flex-col gap-2 bg-white dark:bg-[#181C23] text-slate-700 dark:text-[#D9DDE2] font-semibold overflow-hidden transition-colors">
-      {/* Header */}
-      <div className="w-full flex justify-between items-center text-base sm:text-xl shrink-0 text-slate-900 dark:text-white">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="h-full w-full min-w-0 flex flex-col bg-white dark:bg-[#181C23] text-slate-700 dark:text-[#D9DDE2] overflow-hidden transition-colors">
+      {/* Uniform Drawer Header */}
+      <div className="h-12 px-3 flex items-center justify-between border-b border-slate-200 dark:border-[#252B35] shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() =>
               isFodFinalReviewOpen
                 ? dispatch(setFodFinalReview(false) as any)
                 : dispatch(close_SideBarFodDetail())
             }
             aria-label={isFodFinalReviewOpen ? "Back" : "Back to list"}
-            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] hover:border-[#017ED7]/40 text-slate-700 dark:text-[#D9DDE2] hover:text-[#017ED7] dark:hover:text-[#38BDF8] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            title={isFodFinalReviewOpen ? "Back" : "Back to list"}
+            className="w-7 h-7 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-white/10 shrink-0 transition-colors cursor-pointer"
           >
-            <MdKeyboardArrowLeft className="text-lg" />
+            <FiChevronLeft className="w-[18px] h-[18px]" />
           </button>
 
-          <div className="font-bold truncate">
+          <span className="text-sm font-bold text-slate-900 dark:text-white tracking-wide uppercase truncate">
             {Fod_FodId(fod)}
-          </div>
+          </span>
         </div>
+
+        <button
+          type="button"
+          title="Close drawer"
+          aria-label="Close drawer"
+          className="w-7 h-7 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-white/10 shrink-0 transition-colors cursor-pointer"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            if (isFodFinalReviewOpen) {
+              dispatch(setFodFinalReview(false) as any);
+            }
+            dispatch(reset_SelectedFod());
+            dispatch(setSideBarVisibility(false));
+          }}
+        >
+          <FiX className="w-[18px] h-[18px]" />
+        </button>
       </div>
 
       {/* Scrollable top group: Image carousel + metadata directly below */}
-      <div className="w-full flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+      <div className="w-full flex-1 min-h-0 overflow-y-auto px-3 py-3 flex flex-col gap-3">
         <FodGrid />
 
         {/* FOD information */}
-        <div className="w-full min-w-0 flex flex-col gap-1.5 text-[11px] sm:text-xs shrink-0">
-          <div className="w-full min-w-0 bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] rounded-md flex justify-between items-center gap-2 px-2 sm:px-2.5 py-1.5">
-            <span className="text-slate-500 dark:text-[#7E8691] shrink-0">
+        <div className="w-full min-w-0 divide-y divide-slate-200/80 dark:divide-[#2B3542] text-xs shrink-0">
+          <div className="w-full min-w-0 flex justify-between items-center gap-2 px-3 py-2">
+            <span className="text-slate-500 dark:text-[#7E8691] font-medium shrink-0">
               Cam Id
             </span>
-            <span className="text-slate-900 dark:text-white font-medium truncate text-right">
+            <span className="text-slate-900 dark:text-white font-semibold truncate text-right">
               {!!selectedFrame
                 ? (selectedFrame as any).sysid
                 : !!safeFod?.FodPoint && Array.isArray(safeFod.FodPoint)
@@ -115,11 +136,11 @@ const FodDetail = () => {
             </span>
           </div>
 
-          <div className="w-full min-w-0 bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] rounded-md flex justify-between items-center gap-2 px-2 sm:px-2.5 py-1.5">
-            <span className="text-slate-500 dark:text-[#7E8691] shrink-0">
+          <div className="w-full min-w-0 flex justify-between items-center gap-2 px-3 py-2">
+            <span className="text-slate-500 dark:text-[#7E8691] font-medium shrink-0">
               Size
             </span>
-            <span className="text-slate-900 dark:text-white font-medium truncate text-right">
+            <span className="text-slate-900 dark:text-white font-semibold truncate text-right">
               {!!selectedFrame
                 ? Math.floor((selectedFrame as any).size)
                 : !!safeFod?.FodPoint && Array.isArray(safeFod.FodPoint)
@@ -129,11 +150,11 @@ const FodDetail = () => {
             </span>
           </div>
 
-          <div className="w-full min-w-0 bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] rounded-md flex justify-between items-center gap-2 px-2 sm:px-2.5 py-1.5">
-            <span className="text-slate-500 dark:text-[#7E8691] shrink-0">
+          <div className="w-full min-w-0 flex justify-between items-center gap-2 px-3 py-2">
+            <span className="text-slate-500 dark:text-[#7E8691] font-medium shrink-0">
               Class
             </span>
-            <span className="text-slate-900 dark:text-white font-medium truncate text-right">
+            <span className="text-slate-900 dark:text-white font-semibold truncate text-right">
               {!!selectedFrame
                 ? (selectedFrame as any).class
                 : !!safeFod?.FodPoint && Array.isArray(safeFod.FodPoint)
@@ -142,11 +163,11 @@ const FodDetail = () => {
             </span>
           </div>
 
-          <div className="w-full min-w-0 bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] rounded-md flex justify-between items-center gap-2 px-2 sm:px-2.5 py-1.5">
-            <span className="text-slate-500 dark:text-[#7E8691] shrink-0">
+          <div className="w-full min-w-0 flex justify-between items-center gap-2 px-3 py-2">
+            <span className="text-slate-500 dark:text-[#7E8691] font-medium shrink-0">
               Velocity
             </span>
-            <span className="text-slate-900 dark:text-white font-medium truncate text-right">
+            <span className="text-slate-900 dark:text-white font-semibold truncate text-right">
               {!!selectedFrame
                 ? Math.floor((selectedFrame as any).velocity)
                 : !!safeFod?.FodPoint && Array.isArray(safeFod.FodPoint)
@@ -156,40 +177,48 @@ const FodDetail = () => {
             </span>
           </div>
 
-          <div className="w-full min-w-0 bg-slate-50 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] rounded-md flex justify-between items-center gap-2 px-2 sm:px-2.5 py-1.5">
-            <span className="text-slate-500 dark:text-[#7E8691] shrink-0">
+          <div className="w-full min-w-0 flex justify-between items-center gap-2 px-3 py-2">
+            <span className="text-slate-500 dark:text-[#7E8691] font-medium shrink-0">
               Distance
             </span>
-            <span className="text-slate-900 dark:text-white font-medium truncate text-right">
+            <span className="text-slate-900 dark:text-white font-semibold truncate text-right">
               <Distance />
             </span>
           </div>
         </div>
       </div>
-
       {/* Bottom actions pinned after remaining space */}
       {!isClearedFod && (
-        <div className="w-full min-w-0 pt-1 flex flex-col gap-2.5 shrink-0">
-          {/* FOD status buttons (shown in final review step) */}
+        <div className="w-full min-w-0 px-3 py-2.5 flex flex-col gap-3.5 shrink-0">
+          {/* FOD status selector (shown in final review step) */}
           {isFodFinalReviewOpen && (
-            <div className="w-full grid grid-cols-3 gap-1.5">
-              {[
-                { label: "Alert Found", value: 1 },
-                { label: "Not Found", value: 3 },
-                { label: "False Found", value: 2 },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`h-9 px-1.5 flex justify-center items-center rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${fodStatusStyle(opt.value)}`}
-                  onClick={() => dispatch(setFodStatus(opt.value) as any)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="w-full space-y-1.5">
+              <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#202632] border border-slate-200/80 dark:border-[#2B3542]">
+                {[
+                  { label: "Alert Found", value: 1 },
+                  { label: "Not Found", value: 3 },
+                  { label: "False Found", value: 2 },
+                ].map((opt) => {
+                  const isActive = opt.value === FodStatus;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`h-8 px-1.5 flex justify-center items-center rounded-md text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-white dark:bg-[#2C3442] text-[#017ED7] dark:text-[#38BDF8] shadow-xs"
+                          : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                      }`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => dispatch(setFodStatus(opt.value) as any)}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
-
           {/* Main action buttons */}
           <div className="w-full h-9 sm:h-10 flex justify-center gap-2">
             {isFodFinalReviewOpen ? (
@@ -197,7 +226,8 @@ const FodDetail = () => {
                 <button
                   type="button"
                   className="h-full min-w-0 flex-1 flex justify-center items-center bg-[#017ED7] text-white rounded-md gap-1 text-[11px] sm:text-sm font-medium hover:bg-[#016ec0] transition-colors"
-                  onClick={() => dispatch(sendFodReport(true))}
+                  onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => dispatch(sendFodReport(true))}
                 >
                   <HiOutlineCheck className="text-base sm:text-xl shrink-0" />
                   <span>Send</span>
@@ -206,7 +236,8 @@ const FodDetail = () => {
                 <button
                   type="button"
                   className="h-full min-w-0 flex-1 flex justify-center items-center border border-slate-300 dark:border-[#696972] text-slate-600 dark:text-[#A8B0BA] rounded-md gap-1 text-[11px] sm:text-sm font-medium hover:bg-slate-100 dark:hover:bg-[#252C36] transition-colors"
-                  onClick={() => dispatch(setFodFinalReview(false))}
+                  onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => dispatch(setFodFinalReview(false))}
                 >
                   <RxCross1 className="text-base sm:text-xl shrink-0" />
                   <span>Cancel</span>
@@ -217,7 +248,8 @@ const FodDetail = () => {
                 <button
                   type="button"
                   className="h-full min-w-0 flex-1 flex justify-center items-center bg-[#002756] text-white rounded-md gap-1 px-1 text-[11px] sm:text-sm font-medium hover:bg-[#001f44] transition-colors"
-                  onClick={() => dispatch(open_webcam())}
+                  onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => dispatch(open_webcam())}
                 >
                   <BsCamera className="h-3.5 sm:h-4 w-auto shrink-0" />
                   <span className="truncate">Camera</span>
@@ -227,7 +259,8 @@ const FodDetail = () => {
                   <button
                     type="button"
                     className="h-full min-w-0 flex-1 flex justify-center items-center bg-[#017ED7] text-white rounded-md gap-1 px-1 text-[11px] sm:text-sm font-medium hover:bg-[#016ec0] transition-colors cursor-pointer"
-                    onClick={() => {
+                    onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => {
                       dispatch(
                         acceptFod({
                           ...safeFod,
@@ -244,7 +277,8 @@ const FodDetail = () => {
                   <button
                     type="button"
                     className="h-full min-w-0 flex-1 flex justify-center items-center bg-[#017ED7] text-white rounded-md gap-1 px-1 text-[11px] sm:text-sm font-medium hover:bg-[#016ec0] transition-colors cursor-pointer"
-                    onClick={() => {
+                    onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => {
                       dispatch(setFodStatus(1) as any);
                       dispatch(setFodFinalReview(true));
                     }}
@@ -355,7 +389,7 @@ export const FodGrid = () => {
         onPointerCancel={() => {
           swipeStartX.current = null;
         }}
-        className="relative w-full aspect-square rounded-md overflow-hidden bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] flex items-center justify-center touch-pan-y cursor-grab active:cursor-grabbing"
+        className="relative w-full aspect-square max-h-[210px] sm:max-h-[250px] lg:max-h-none rounded-md overflow-hidden bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] flex items-center justify-center touch-pan-y cursor-grab active:cursor-grabbing"
       >
         {currentFrame ? (
           <Image

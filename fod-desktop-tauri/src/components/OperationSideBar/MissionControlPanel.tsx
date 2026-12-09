@@ -10,6 +10,11 @@ import {
   terminateMission,
 } from "@/store/actions/MissionControls";
 import { toggle_Mapview } from "@/store/slices/mapReducer-slice";
+import {
+  reset_SelectedFod,
+  setSideBarVisibility,
+} from "@/store/slices/selectedFod-slice";
+import { setFodFinalReview } from "@/store/actions/WebCam";
 import { useTranslations } from "@/hooks/useTranslations";
 import { toast } from "react-toastify";
 
@@ -27,6 +32,9 @@ import { HiOutlineMap } from "react-icons/hi";
 
 const MissionControlPanel = ({ tab, setTab }: any) => {
   const dispatch = useDispatch<AppDispatch>();
+  const isFodFinalReviewOpen = useSelector(
+    (state: RootState) => state.WebCam.isFodFinalReviewOpen
+  );
   const t = useTranslations("sidebar");
   const [userRole, setUserRole] = useState<string>(() =>
     String(Auth.getCurrentUser()?.role ?? "").toUpperCase()
@@ -239,7 +247,18 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
         {/* 4. MAP */}
         <button
           type="button"
-          onClick={() => dispatch(toggle_Mapview())}
+          onClick={() => {
+            if (isFodFinalReviewOpen) {
+              dispatch(setFodFinalReview(false) as any);
+              dispatch(reset_SelectedFod());
+              dispatch(setSideBarVisibility(false));
+              if (!isMapOpen) {
+                dispatch(toggle_Mapview());
+              }
+              return;
+            }
+            dispatch(toggle_Mapview());
+          }}
           title="Map Overview"
           aria-label="Map Overview"
           className={`${navButtonBase} ${

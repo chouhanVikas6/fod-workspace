@@ -12,6 +12,7 @@ import useSocket from "@/hooks/useWebSocket";
 import { RootState } from "@/store";
 import { reset_ClearedDetailedViewFod } from "@/store/slices/clearedFodDetailView-slice";
 import { reset_DetailedViewFod } from "@/store/slices/fodDetailesView-slice";
+import { setFodFinalReview } from "@/store/actions/WebCam";
 import { reset_MapState } from "@/store/slices/mapReducer-slice";
 import { reset_SelectedFod } from "@/store/slices/selectedFod-slice";
 import { resetSideBarLists } from "@/store/slices/webCam-slice";
@@ -88,6 +89,12 @@ const MissionControl = () => {
   const { isWebCamOpen, isFodFinalReviewOpen } = webCamState;
   const handleTab = (name: string) => {
     if (isCollectorOrOperator && (name === "home" || name === "reports")) {
+      return;
+    }
+    if (isFodFinalReviewOpen) {
+      dispatch(setFodFinalReview(false) as any);
+      dispatch(reset_SelectedFod());
+      setTab(name);
       return;
     }
     if (isMapOpen) {
@@ -168,7 +175,8 @@ const MissionControl = () => {
                     strokeLinecap="round"
                   />
                 </svg>
-              </div>
+    
+            </div>
 
               <h2 className="text-base font-bold tracking-tight">
                 {exitTransitionTitle}
@@ -195,7 +203,8 @@ const MissionControl = () => {
                     isTerminating ? "bg-[#D51F32]" : "bg-[#4C9FE8]"
                   }`}
                 />
-              </div>
+    
+            </div>
             </motion.div>
           </motion.div>
         )}
@@ -207,12 +216,16 @@ const MissionControl = () => {
           {isWebCamOpen && (
             <div className="absolute inset-0 z-[999] h-full w-full">
               <WebCam />
+  
             </div>
           )}
           <div className="w-[100%] h-[8%] relative z-50">
             <Header
               onOpenSetup={() => {
-                if (isMapOpen) {
+                if (isFodFinalReviewOpen) {
+                  dispatch(setFodFinalReview(false) as any);
+                }
+    if (isMapOpen) {
                   dispatch(toggle_Mapview());
                 }
                 setTab("setting");
@@ -236,7 +249,8 @@ const MissionControl = () => {
                     <ErrorBoundary name="Home Dashboard">
                       <HomeDashboard />
                     </ErrorBoundary>
-                  </div>
+        
+            </div>
                 )}
 
                 {tab === "dashboard" && (
@@ -244,7 +258,8 @@ const MissionControl = () => {
                     <ErrorBoundary name="FOD Panel">
                       <FodPanel open={true} reserveRightMenu />
                     </ErrorBoundary>
-                  </div>
+        
+            </div>
                 )}
 
                 {tab === "reports" && !isMapOpen && (
@@ -252,11 +267,13 @@ const MissionControl = () => {
                     <ErrorBoundary name="Mission Reports">
                       <MissionReport />
                     </ErrorBoundary>
-                  </div>
+        
+            </div>
                 )}
 
                 <Setting open={tab === "setting"} />
-              </div>
+    
+            </div>
 
               {/* Persistent Map layer kept mounted in background */}
               <div
@@ -270,10 +287,12 @@ const MissionControl = () => {
                 <ErrorBoundary name="Map" key={missionState.missionNumber}>
                   <Map />
                 </ErrorBoundary>
-              </div>
+    
+            </div>
+  
+              {isFodFinalReviewOpen ? <FodFinalReview /> : <></>}
             </div>
 
-            {isFodFinalReviewOpen ? <FodFinalReview /> : <></>}
             <ClearedFodDetailView />
             {isOpen ? <DetailedView /> : <></>}
             {(tab === "dashboard" || isMapOpen) && (

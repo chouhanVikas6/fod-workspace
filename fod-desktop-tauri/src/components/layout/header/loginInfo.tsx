@@ -71,9 +71,9 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
 
   return (
     <>
-      <div className="flex h-full items-center justify-end space-x-3.5 px-1 flex-shrink-0 select-none">
+      <div className="flex h-full items-center justify-end gap-1.5 px-1 flex-shrink-0 select-none">
   {/* Date & Time */}
-  <div className="flex flex-col justify-center items-end text-right whitespace-nowrap leading-tight">
+  <div className="flex flex-col justify-center items-end text-right whitespace-nowrap leading-tight px-1.5">
     <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
       {date.toLocaleTimeString("en-US", {
         hour: "2-digit",
@@ -92,7 +92,7 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
   </div>
 
   {/* Separator */}
-  <div className="h-4 w-[1px] bg-slate-300 dark:bg-[#4A5059] mx-0.5" />
+  <div className="h-4 w-[1px] bg-slate-300 dark:bg-[#4A5059]" />
 
   {/* User profile dropdown trigger */}
   <div ref={dropdownRef} className="relative flex items-center h-full">

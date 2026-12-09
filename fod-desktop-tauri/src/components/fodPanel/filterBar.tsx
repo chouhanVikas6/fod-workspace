@@ -320,7 +320,7 @@ const ClassForm = ({
     <form onSubmit={handleApply} className="w-full space-y-3">
       <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-[#454B53]">
         <h3 className="text-xs font-bold text-slate-900 dark:text-[#D9DDE2] uppercase tracking-wider">
-          Filter FOD Classes
+          Filter Alert Classes
         </h3>
       </div>
 

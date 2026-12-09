@@ -120,17 +120,18 @@ export function mapArea(
     const totalSpan = vMax - vMin;
     if (totalSpan <= 0) return [];
 
-    // Generate scanline v positions inside [vMin, vMax]
+    // Generate scanline v positions spanning [vMin, vMax] including top and bottom boundary edges
     const scanVs: number[] = [];
-    const startOffset = Math.min(spacing / 2 + Math.max(0, offset) * 0.1, totalSpan / 2);
-    if (totalSpan <= spacing) {
+    const edgeEps = Math.min(0.01, totalSpan * 1e-4);
+    const vStart = vMin + edgeEps;
+    const vEnd = vMax - edgeEps;
+    if (vEnd <= vStart) {
         scanVs.push((vMin + vMax) / 2);
     } else {
-        for (let v = vMin + startOffset; v < vMax; v += spacing) {
-            scanVs.push(v);
-        }
-        if (scanVs.length === 0) {
-            scanVs.push((vMin + vMax) / 2);
+        const numLines = Math.max(2, Math.round(totalSpan / spacing) + 1);
+        const step = (vEnd - vStart) / (numLines - 1);
+        for (let i = 0; i < numLines; i++) {
+            scanVs.push(vStart + i * step);
         }
     }
 

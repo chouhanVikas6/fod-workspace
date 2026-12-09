@@ -32,32 +32,32 @@ const FodFinalReview = () => {
   }
 
   return (
-    <div className="absolute inset-0 h-full w-full z-50 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm p-6 flex justify-center items-center font-sans">
+    <div className="absolute inset-0 h-full w-full z-50 bg-white dark:bg-[#1C2129] flex justify-center items-center font-sans">
       <div
         ref={fodReviewRef}
         onClick={handleButtonClick}
-        className="h-full w-full rounded-xl bg-white dark:bg-[#1C2129] border border-slate-200 dark:border-[#383D44] shadow-2xl flex justify-between items-stretch overflow-hidden p-5 gap-5"
+        className="h-full w-full bg-white dark:bg-[#1C2129] flex flex-col lg:flex-row justify-between items-stretch overflow-y-auto lg:overflow-hidden"
       >
-        <div className="h-full flex-1 min-w-0 rounded-lg bg-slate-100 dark:bg-[#22262B] border border-slate-200 dark:border-[#2B3542] flex flex-col justify-between gap-4 p-4">
-          <div className="flex-1 min-h-0 flex flex-col w-full">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
-              Before Clearing
+        <div className="flex-1 min-w-0 min-h-[280px] sm:min-h-[340px] lg:min-h-0 lg:h-full p-2.5 sm:p-3 lg:p-4 flex flex-col">
+          <div className="flex-1 min-h-0 w-full rounded-lg bg-slate-100 dark:bg-[#22262B] border border-slate-200 dark:border-[#2B3542] flex flex-col justify-between gap-3 sm:gap-4 p-3 sm:p-4">
+            <div className="flex-1 min-h-0 flex flex-col w-full">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+                Before Clearing
+              </div>
+              <ReviewPanelImgs isBeforeClear={true} />
             </div>
-            <ReviewPanelImgs isBeforeClear={true} />
-          </div>
 
-          <div className="flex-1 min-h-0 flex flex-col w-full">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
-              After Clearing
+            <div className="flex-1 min-h-0 flex flex-col w-full">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+                After Clearing
+              </div>
+              <ReviewPanelImgs isBeforeClear={false} />
             </div>
-            <ReviewPanelImgs isBeforeClear={false} />
           </div>
         </div>
-        <div className="h-full w-px bg-slate-200 dark:bg-[#2B3542]" />
-        <div className="w-[320px] shrink-0 h-full">
+        <div className="w-full lg:w-[290px] xl:w-[320px] shrink-0 lg:h-full border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-[#2B3542]">
           <FodDetail />
-        </div>
-      </div>
+        </div>      </div>
     </div>
   );
 };
@@ -80,7 +80,7 @@ const ReviewPanelImgs = ({ isBeforeClear }) => {
   return (
     <div className="w-full flex-1 flex items-center gap-2 overflow-x-auto">
       {ImgList.map((imgSrc, index) => (
-        <div key={index} className="flex-shrink-0 h-full max-w-[45%] aspect-video relative rounded-lg overflow-hidden border border-slate-200 dark:border-[#383D44] bg-black/10">
+        <div key={index} className="flex-shrink-0 h-full max-w-[75%] sm:max-w-[55%] lg:max-w-[45%] aspect-video relative rounded-lg overflow-hidden border border-slate-200 dark:border-[#383D44] bg-black/10">
           <img src={imgSrc as any} className="w-full h-full object-cover block" alt={""} />
           <button
             type="button"
