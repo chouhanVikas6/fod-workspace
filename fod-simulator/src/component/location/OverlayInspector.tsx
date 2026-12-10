@@ -105,7 +105,7 @@ export default function OverlayInspector({
         >
           <ChevronRight className="w-4 h-4 text-cyan-500" />
           <span>Studio Controls</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-600 dark:text-[#5AA7EA]">
             {location.boundary_points.length} pts
           </span>
         </button>
@@ -208,7 +208,7 @@ export default function OverlayInspector({
           onClick={() => onChangeTab('boundary')}
           className={`flex items-center justify-center gap-1 py-1.5 rounded-lg transition-colors cursor-pointer ${
             activeTab === 'boundary'
-              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-cyan-300'
+              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-[#5AA7EA]'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
@@ -222,7 +222,7 @@ export default function OverlayInspector({
           onClick={() => onChangeTab('pathways')}
           className={`flex items-center justify-center gap-1 py-1.5 rounded-lg transition-colors cursor-pointer ${
             activeTab === 'pathways'
-              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-cyan-300'
+              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-[#5AA7EA]'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
@@ -236,7 +236,7 @@ export default function OverlayInspector({
           onClick={() => onChangeTab('drive')}
           className={`flex items-center justify-center gap-1 py-1.5 rounded-lg transition-colors cursor-pointer ${
             activeTab === 'drive'
-              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-cyan-300'
+              ? 'bg-white text-cyan-700 shadow-xs dark:bg-[#192338] dark:text-[#5AA7EA]'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
@@ -254,7 +254,7 @@ export default function OverlayInspector({
             <div className="grid grid-cols-2 gap-2">
               <div className="p-2 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42]">
                 <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Area</div>
-                <div className="font-mono font-bold text-slate-800 dark:text-cyan-300 text-xs mt-0.5">
+                <div className="font-mono font-bold text-slate-800 dark:text-[#5AA7EA] text-xs mt-0.5">
                   {formatArea(compiledRoute?.boundary_area_m2 ?? 0)}
                 </div>
               </div>
@@ -280,7 +280,7 @@ export default function OverlayInspector({
                 type="checkbox"
                 checked={location.enforce_boundary}
                 onChange={(e) => onUpdateLocation({ enforce_boundary: e.target.checked })}
-                className="accent-cyan-500 w-4 h-4 cursor-pointer"
+                className="accent-[#4C9FE8] w-4 h-4 cursor-pointer"
               />
             </label>
 
@@ -293,7 +293,7 @@ export default function OverlayInspector({
                 <button
                   type="button"
                   onClick={() => onChangeToolMode('boundary')}
-                  className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-[#4C9FE8] dark:text-[#5AA7EA] hover:underline cursor-pointer"
                 >
                   Pick on Map →
                 </button>
@@ -307,12 +307,12 @@ export default function OverlayInspector({
                       await onUpdateLocation({ boundary_points: preset.points });
                       setTimeout(() => onFitBoundary(), 40);
                     }}
-                    className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100/80 hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 dark:bg-[#131b2c] dark:hover:bg-[#19263d] dark:border-[#223048] text-left transition-colors cursor-pointer"
+                    className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100/80 hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 dark:bg-[#131b2c] dark:hover:bg-[#19263d] dark:border-[#454B53] text-left transition-colors cursor-pointer"
                   >
                     <span className="font-medium text-slate-700 dark:text-slate-200 text-[11px] truncate">
                       {preset.name}
                     </span>
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-[#283854] shrink-0">
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] text-blue-700 dark:text-[#5AA7EA] border border-slate-200 dark:border-[#283854] shrink-0">
                       {preset.tag}
                     </span>
                   </button>
@@ -355,7 +355,7 @@ export default function OverlayInspector({
                     className="p-2 rounded-lg bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-1.5"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-[11px] text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-[11px] text-blue-700 dark:text-[#5AA7EA] flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-cyan-500 inline-block" />
                         P{idx + 1}
                       </span>
@@ -463,7 +463,7 @@ export default function OverlayInspector({
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">Sweep Passes</span>
-                    <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300">
+                    <span className="font-mono font-bold text-cyan-600 dark:text-[#5AA7EA]">
                       {location.sweep_passes} {location.sweep_passes === 1 ? 'Pass' : 'Passes'}
                     </span>
                   </div>
@@ -474,7 +474,7 @@ export default function OverlayInspector({
                     step="1"
                     value={location.sweep_passes}
                     onChange={(e) => onUpdateLocation({ sweep_passes: parseInt(e.target.value, 10) })}
-                    className="w-full accent-cyan-500 cursor-pointer"
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
                   />
                   <div className="grid grid-cols-5 gap-1">
                     {[1, 2, 3, 5, 8].map((p) => (
@@ -484,7 +484,7 @@ export default function OverlayInspector({
                         onClick={() => onUpdateLocation({ sweep_passes: p })}
                         className={`py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer ${
                           location.sweep_passes === p
-                            ? 'bg-cyan-500/20 border-cyan-500 text-cyan-700 dark:text-cyan-300'
+                            ? 'bg-cyan-500/20 border-cyan-500 text-blue-700 dark:text-[#5AA7EA]'
                             : 'bg-white dark:bg-[#0d1422] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -511,7 +511,7 @@ export default function OverlayInspector({
                       className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border cursor-pointer ${
                         location.sweep_angle_deg === null
                           ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-cyan-500/20 border-cyan-500/60 text-cyan-700 dark:text-cyan-300'
+                          : 'bg-cyan-500/20 border-cyan-500/60 text-blue-700 dark:text-[#5AA7EA]'
                       }`}
                     >
                       {location.sweep_angle_deg === null
@@ -527,7 +527,7 @@ export default function OverlayInspector({
                     step="1"
                     value={location.sweep_angle_deg ?? 90}
                     onChange={(e) => onUpdateLocation({ sweep_angle_deg: parseFloat(e.target.value) })}
-                    className="w-full accent-cyan-500 cursor-pointer"
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
                   />
 
                   <div className="grid grid-cols-3 gap-1">
@@ -538,7 +538,7 @@ export default function OverlayInspector({
                         onClick={() => onUpdateLocation({ sweep_angle_deg: c.deg })}
                         className={`py-1 rounded text-[10px] font-mono border cursor-pointer ${
                           location.sweep_angle_deg === c.deg
-                            ? 'bg-cyan-500/20 border-cyan-500 text-cyan-700 dark:text-cyan-300 font-bold'
+                            ? 'bg-cyan-500/20 border-cyan-500 text-blue-700 dark:text-[#5AA7EA] font-bold'
                             : 'bg-white dark:bg-[#0d1422] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -558,7 +558,7 @@ export default function OverlayInspector({
                       type="checkbox"
                       checked={location.reverse_sweep}
                       onChange={(e) => onUpdateLocation({ reverse_sweep: e.target.checked })}
-                      className="accent-cyan-500 cursor-pointer"
+                      className="accent-[#4C9FE8] cursor-pointer"
                     />
                   </label>
                   <label className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] cursor-pointer">
@@ -569,7 +569,7 @@ export default function OverlayInspector({
                       type="checkbox"
                       checked={location.serpentine_sweep}
                       onChange={(e) => onUpdateLocation({ serpentine_sweep: e.target.checked })}
-                      className="accent-cyan-500 cursor-pointer"
+                      className="accent-[#4C9FE8] cursor-pointer"
                     />
                   </label>
                 </div>
@@ -591,7 +591,7 @@ export default function OverlayInspector({
                   <button
                     type="button"
                     onClick={() => onChangeToolMode('draw')}
-                    className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-800 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-500/40 dark:text-cyan-300 text-[10px] font-semibold cursor-pointer"
+                    className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-800 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-500/40 dark:text-[#5AA7EA] text-[10px] font-semibold cursor-pointer"
                   >
                     <PenTool className="w-3.5 h-3.5" />
                     <span>Draw Path</span>
@@ -770,7 +770,7 @@ export default function OverlayInspector({
                                   );
                                   onUpdateLocation({ pathways: next });
                                 }}
-                                className="w-12 bg-white dark:bg-[#0d1422] border border-slate-200 dark:border-[#24324a] rounded px-1 py-0.5 text-[10px] font-mono text-center text-slate-700 dark:text-cyan-300 outline-none focus:border-cyan-500"
+                                className="w-12 bg-white dark:bg-[#0d1422] border border-slate-200 dark:border-[#24324a] rounded px-1 py-0.5 text-[10px] font-mono text-center text-slate-700 dark:text-[#5AA7EA] outline-none focus:border-cyan-500"
                               />
                             </div>
 
@@ -854,7 +854,7 @@ export default function OverlayInspector({
                     type="checkbox"
                     checked={location.connect_pathways}
                     onChange={(e) => onUpdateLocation({ connect_pathways: e.target.checked })}
-                    className="accent-cyan-500 cursor-pointer"
+                    className="accent-[#4C9FE8] cursor-pointer"
                   />
                 </label>
 
@@ -876,7 +876,7 @@ export default function OverlayInspector({
                         onClick={() => onUpdateLocation({ loop_mode: m.id })}
                         className={`py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
                           location.loop_mode === m.id
-                            ? 'bg-cyan-500/20 border-cyan-500 text-cyan-700 dark:text-cyan-300'
+                            ? 'bg-cyan-500/20 border-cyan-500 text-blue-700 dark:text-[#5AA7EA]'
                             : 'bg-slate-50 dark:bg-[#121a2b] border-slate-200 dark:border-[#1f2c42] text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -911,7 +911,7 @@ export default function OverlayInspector({
                   className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${
                     toolMode === 'car'
                       ? 'bg-cyan-600 text-white border-cyan-500 dark:bg-cyan-500 dark:text-slate-950'
-                      : 'bg-cyan-50 hover:bg-cyan-100 border-cyan-200 text-cyan-800 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-500/40 dark:text-cyan-300'
+                      : 'bg-cyan-50 hover:bg-cyan-100 border-cyan-200 text-cyan-800 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-500/40 dark:text-[#5AA7EA]'
                   }`}
                 >
                   <Crosshair className="w-3.5 h-3.5" />
@@ -935,7 +935,7 @@ export default function OverlayInspector({
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-1.5">
               <div className="flex justify-between items-center">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">Base Vehicle Speed</span>
-                <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300">
+                <span className="font-mono font-bold text-cyan-600 dark:text-[#5AA7EA]">
                   {location.vehicle_speed_kmh.toFixed(1)} km/h
                 </span>
               </div>
@@ -946,7 +946,7 @@ export default function OverlayInspector({
                 step="1"
                 value={location.vehicle_speed_kmh}
                 onChange={(e) => onUpdateLocation({ vehicle_speed_kmh: parseFloat(e.target.value) })}
-                className="w-full accent-cyan-500 cursor-pointer"
+                className="w-full accent-[#4C9FE8] cursor-pointer"
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-400">
                 <span>5 km/h</span>
@@ -974,7 +974,7 @@ export default function OverlayInspector({
                     human_drive: { ...location.human_drive, enabled: e.target.checked },
                   })
                 }
-                className="accent-cyan-500 w-4 h-4 cursor-pointer"
+                className="accent-[#4C9FE8] w-4 h-4 cursor-pointer"
               />
             </label>
 
@@ -996,7 +996,7 @@ export default function OverlayInspector({
                     human_drive: { ...location.human_drive, smooth_curves: e.target.checked },
                   })
                 }
-                className="accent-cyan-500 w-4 h-4 cursor-pointer"
+                className="accent-[#4C9FE8] w-4 h-4 cursor-pointer"
               />
             </label>
 
@@ -1004,7 +1004,7 @@ export default function OverlayInspector({
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-1.5">
               <div className="flex justify-between items-center">
                 <span className="font-medium text-slate-700 dark:text-slate-200">Corner Smoothness</span>
-                <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300">
+                <span className="font-mono font-bold text-cyan-600 dark:text-[#5AA7EA]">
                   {Math.round(location.human_drive.corner_smoothness * 100)}%
                 </span>
               </div>
@@ -1022,7 +1022,7 @@ export default function OverlayInspector({
                     },
                   })
                 }
-                className="w-full accent-cyan-500 cursor-pointer"
+                className="w-full accent-[#4C9FE8] cursor-pointer"
               />
             </div>
 
@@ -1030,7 +1030,7 @@ export default function OverlayInspector({
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-1.5">
               <div className="flex justify-between items-center">
                 <span className="font-medium text-slate-700 dark:text-slate-200">Natural Steering Weave</span>
-                <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300">
+                <span className="font-mono font-bold text-cyan-600 dark:text-[#5AA7EA]">
                   ±{location.human_drive.lateral_weave_m.toFixed(2)} m
                 </span>
               </div>
@@ -1048,7 +1048,7 @@ export default function OverlayInspector({
                     },
                   })
                 }
-                className="w-full accent-cyan-500 cursor-pointer"
+                className="w-full accent-[#4C9FE8] cursor-pointer"
               />
             </div>
 
@@ -1056,7 +1056,7 @@ export default function OverlayInspector({
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121a2b] border border-slate-200 dark:border-[#1f2c42] flex flex-col gap-1.5">
               <div className="flex justify-between items-center">
                 <span className="font-medium text-slate-700 dark:text-slate-200">Throttle Variance</span>
-                <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300">
+                <span className="font-mono font-bold text-cyan-600 dark:text-[#5AA7EA]">
                   ±{location.human_drive.speed_variance_pct.toFixed(0)}%
                 </span>
               </div>
@@ -1074,7 +1074,7 @@ export default function OverlayInspector({
                     },
                   })
                 }
-                className="w-full accent-cyan-500 cursor-pointer"
+                className="w-full accent-[#4C9FE8] cursor-pointer"
               />
             </div>
 

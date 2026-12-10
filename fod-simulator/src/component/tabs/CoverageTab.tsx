@@ -87,7 +87,7 @@ export default function CoverageTab() {
                     const val = Math.max(1, Math.min(26, Number(e.target.value) || 1));
                     updateCoverageConfig({ num_cameras: val });
                   }}
-                  className="w-16 px-2.5 py-1.5 text-center font-mono text-sm font-bold rounded-lg bg-white dark:bg-[#161e2e] border border-slate-300 dark:border-[#2a3852] text-slate-900 dark:text-white"
+                  className="w-16 px-2.5 py-1.5 text-center font-mono text-sm font-bold rounded-lg bg-white dark:bg-[#353A42] border border-slate-300 dark:border-[#2a3852] text-slate-900 dark:text-white"
                 />
                 <span className="text-xs font-mono text-slate-500 dark:text-slate-400">/ 26 cams</span>
               </div>
@@ -200,7 +200,7 @@ export default function CoverageTab() {
                 type="button"
                 disabled={coverageBusy}
                 onClick={sendSingleCoverageFrame}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-sm cursor-pointer transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#00B957] hover:bg-[#00a34c] disabled:opacity-50 text-white shadow-sm cursor-pointer transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 Capture &amp; Send 1 Frame

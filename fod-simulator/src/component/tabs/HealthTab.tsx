@@ -39,7 +39,7 @@ export default function HealthTab() {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 select-none transition-colors">
       {/* Column 1: PC Node Health */}
       <div className="flex flex-col gap-6">
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
           <div className="flex items-center gap-2 text-cyan-700 dark:text-cyan-400 font-semibold text-sm">
             <Cpu className="w-4 h-4" />
             <span>PC HOST TELEMETRY & HARDWARE HEALTH</span>
@@ -49,7 +49,7 @@ export default function HealthTab() {
           <div>
             <div className="flex justify-between items-center mb-1 text-xs">
               <span className="text-slate-600 dark:text-slate-300 font-medium">CPU Core Utilization:</span>
-              <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">{health.cpu_pct.toFixed(0)}%</span>
+              <span className="font-mono font-bold text-blue-700 dark:text-[#5AA7EA]">{health.cpu_pct.toFixed(0)}%</span>
             </div>
             <input
               type="range"
@@ -57,7 +57,7 @@ export default function HealthTab() {
               max="100"
               value={health.cpu_pct}
               onChange={(e) => updateHealth({ cpu_pct: parseFloat(e.target.value) })}
-              className="w-full accent-cyan-500 cursor-pointer"
+              className="w-full accent-[#4C9FE8] cursor-pointer"
             />
           </div>
 
@@ -122,7 +122,7 @@ export default function HealthTab() {
         </div>
 
         {/* Quick Stress Test Drills */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
           <div className="flex items-center gap-2 mb-3 text-amber-600 dark:text-amber-400 font-semibold text-sm">
             <Flame className="w-4 h-4" />
             <span>ONE-CLICK STRESS DRILLS</span>
@@ -165,7 +165,7 @@ export default function HealthTab() {
       </div>
 
       {/* Column 2: GNSS & Electrical Subsystems */}
-      <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
+      <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
         <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-semibold text-sm">
           <Navigation className="w-4 h-4" />
           <span>GNSS RTK & SENSOR ACCURACY</span>
@@ -222,7 +222,7 @@ export default function HealthTab() {
         </div>
 
         {/* Battery Voltage */}
-        <div className="pt-3 border-t border-slate-100 dark:border-[#1a2333]">
+        <div className="pt-3 border-t border-slate-100 dark:border-[#383D44]">
           <div className="flex justify-between items-center mb-1 text-xs">
             <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1.5">
               <BatteryCharging className="w-3.5 h-3.5 text-amber-500" /> Alternator / 12V Battery:
@@ -241,12 +241,12 @@ export default function HealthTab() {
         </div>
 
         {/* Ping Latency */}
-        <div className="pt-3 border-t border-slate-100 dark:border-[#1a2333]">
+        <div className="pt-3 border-t border-slate-100 dark:border-[#383D44]">
           <div className="flex justify-between items-center mb-1 text-xs">
             <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" /> Wireless Link Ping:
+              <Radio className="w-3.5 h-3.5 text-[#4C9FE8] dark:text-[#5AA7EA]" /> Wireless Link Ping:
             </span>
-            <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">{health.ping_latency_ms} ms</span>
+            <span className="font-mono font-bold text-blue-700 dark:text-[#5AA7EA]">{health.ping_latency_ms} ms</span>
           </div>
           <input
             type="range"
@@ -255,7 +255,7 @@ export default function HealthTab() {
             step="1"
             value={health.ping_latency_ms}
             onChange={(e) => updateHealth({ ping_latency_ms: parseInt(e.target.value) })}
-            className="w-full accent-cyan-500 cursor-pointer"
+            className="w-full accent-[#4C9FE8] cursor-pointer"
           />
         </div>
       </div>

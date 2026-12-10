@@ -19,7 +19,7 @@ export default function ImagesTab() {
   return (
     <div className="flex flex-col gap-6 select-none transition-colors">
       {/* Folder Picker Header */}
-      <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-4 transition-colors">
+      <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-4 transition-colors">
         <div className="flex items-center gap-2 text-cyan-700 dark:text-cyan-400 font-semibold text-sm">
           <Folder className="w-4 h-4" />
           <span>LOCAL FOD IMAGES FOLDER FEEDER</span>
@@ -70,7 +70,7 @@ export default function ImagesTab() {
       {/* Results / Status Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Card 1: Feeder Mode & Stats */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-4 transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-4 transition-colors">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
             Feeder Pipeline Status
           </span>
@@ -101,7 +101,7 @@ export default function ImagesTab() {
         </div>
 
         {/* Card 2: Sample Frame Preview */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-3 lg:col-span-2 transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-3 lg:col-span-2 transition-colors">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
             Active Frame Inspection
           </span>
@@ -123,8 +123,8 @@ export default function ImagesTab() {
                 <div className="text-slate-500 dark:text-slate-400 text-[11px]">
                   Size: {(sampleItem.size_bytes / 1024).toFixed(1)} KB
                 </div>
-                <div className="flex items-center gap-1.5 text-cyan-700 dark:text-cyan-300 text-[11px] pt-1">
-                  <Hash className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <div className="flex items-center gap-1.5 text-blue-700 dark:text-[#5AA7EA] text-[11px] pt-1">
+                  <Hash className="w-3.5 h-3.5 text-[#4C9FE8] dark:text-[#5AA7EA]" />
                   <span>CAS Verification Ready</span>
                 </div>
               </div>
@@ -145,7 +145,7 @@ export default function ImagesTab() {
 
       {/* Thumbnail Gallery (First 24 images) */}
       {folderImages.length > 0 && (
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-3 transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] p-5 rounded-xl shadow-xs dark:shadow-md flex flex-col gap-3 transition-colors">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
             Indexed Frames Gallery ({folderImages.length})
           </span>

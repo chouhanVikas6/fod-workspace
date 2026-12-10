@@ -26,20 +26,20 @@ export default function ThroughputTab() {
       {/* Column 1: Throughput & Volume Controls */}
       <div className="flex flex-col gap-6">
         {/* Card: Throughput Rate */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#222c3f] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-semibold text-sm">
+            <div className="flex items-center gap-2 text-[#4C9FE8] dark:text-[#5AA7EA] font-semibold text-sm">
               <Gauge className="w-4 h-4" />
               <span>FOD THROUGHPUT FREQUENCY</span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-cyan-50 text-cyan-700 border border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-700">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 dark:bg-[#2E3E4E] dark:text-[#5AA7EA] dark:border-[#5AA7EA]/60">
               {currentFodPerSec.toLocaleString()} FOD/s
             </span>
           </div>
 
           <div className="flex flex-col gap-4">
             {/* Target FOD/s Quick Presets */}
-            <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-slate-100 dark:border-[#1a2333]">
+            <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-slate-100 dark:border-[#222c3f]">
               <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold mr-1">Target Speed:</span>
               {presetFodPerSec.map((p) => {
                 const isActive = currentFodPerSec === Math.round(p.hz * p.batch);
@@ -49,8 +49,8 @@ export default function ThroughputTab() {
                     onClick={() => updateConfig({ throughput_hz: p.hz, batch_size: p.batch })}
                     className={`px-2.5 py-1 rounded text-xs font-mono font-semibold border cursor-pointer transition-colors ${
                       isActive
-                        ? 'bg-emerald-50 border-emerald-400 text-emerald-700 dark:bg-emerald-950 dark:border-emerald-500 dark:text-emerald-300'
-                        : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#161f30] dark:border-[#243147] dark:text-slate-300 dark:hover:bg-[#1e2a40]'
+                        ? 'bg-indigo-50 border-indigo-400 text-indigo-700 dark:bg-indigo-950 dark:border-indigo-500 dark:text-indigo-300'
+                        : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#151c2a] dark:border-[#253247] dark:text-slate-300 dark:hover:bg-[#3e444e]'
                     }`}
                   >
                     {p.label}
@@ -63,7 +63,7 @@ export default function ThroughputTab() {
               <div className="flex justify-between items-center mb-1.5 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Throughput Rate (Batches/s):</span>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center bg-slate-50 dark:bg-[#141b29] border border-slate-300 dark:border-[#253248] rounded px-2 py-0.5 focus-within:border-cyan-500">
+                  <div className="flex items-center bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#222d42] rounded px-2 py-0.5 focus-within:border-[#4C9FE8]">
                     <input
                       type="number"
                       min="0.1"
@@ -76,7 +76,7 @@ export default function ThroughputTab() {
                           updateConfig({ throughput_hz: Math.min(2000, Math.max(0.1, val)) });
                         }
                       }}
-                      className="w-16 bg-transparent font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 text-right outline-none"
+                      className="w-16 bg-transparent font-mono text-xs font-bold text-blue-700 dark:text-[#5AA7EA] text-right outline-none"
                     />
                     <span className="font-mono text-xs text-slate-400 ml-1">Hz</span>
                   </div>
@@ -92,7 +92,7 @@ export default function ThroughputTab() {
                 step="0.5"
                 value={config.throughput_hz}
                 onChange={(e) => updateConfig({ throughput_hz: parseFloat(e.target.value) })}
-                className="w-full accent-cyan-500 cursor-pointer"
+                className="w-full accent-blue-500 cursor-pointer"
               />
               <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-1">
                 <span>0.1 Hz</span>
@@ -112,8 +112,8 @@ export default function ThroughputTab() {
                   onClick={() => updateConfig({ throughput_hz: f })}
                   className={`px-2 py-0.5 rounded text-xs font-mono font-medium border cursor-pointer transition-colors ${
                     config.throughput_hz === f
-                      ? 'bg-cyan-50 border-cyan-400 text-cyan-700 dark:bg-cyan-950 dark:border-cyan-500 dark:text-cyan-300'
-                      : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#161f30] dark:border-[#243147] dark:text-slate-300 dark:hover:bg-[#1e2a40]'
+                      ? 'bg-indigo-50 border-indigo-400 text-indigo-700 dark:bg-indigo-950 dark:border-indigo-500 dark:text-indigo-300'
+                      : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#151c2a] dark:border-[#253247] dark:text-slate-300 dark:hover:bg-[#3e444e]'
                   }`}
                 >
                   {f} Hz
@@ -122,7 +122,7 @@ export default function ThroughputTab() {
             </div>
 
             {/* Batch Size */}
-            <div className="pt-3 border-t border-slate-100 dark:border-[#1a2333]">
+            <div className="pt-3 border-t border-slate-100 dark:border-[#222c3f]">
               <div className="flex justify-between items-center mb-1 text-xs">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Detections per Batch:</span>
                 <input
@@ -137,7 +137,7 @@ export default function ThroughputTab() {
                       updateConfig({ batch_size: Math.min(100, Math.max(1, val)) });
                     }
                   }}
-                  className="w-16 bg-slate-50 dark:bg-[#141b29] border border-slate-300 dark:border-[#253248] rounded px-2 py-0.5 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 text-right outline-none"
+                  className="w-16 bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#222d42] rounded px-2 py-0.5 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 text-right outline-none"
                 />
               </div>
               <input
@@ -155,7 +155,7 @@ export default function ThroughputTab() {
             </div>
 
             {/* Quota Limiter */}
-            <div className="pt-3 border-t border-slate-100 dark:border-[#1a2333]">
+            <div className="pt-3 border-t border-slate-100 dark:border-[#222c3f]">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">Total Data Sent Target:</span>
                 <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
@@ -165,7 +165,7 @@ export default function ThroughputTab() {
                     onChange={(e) =>
                       updateConfig({ total_target_count: e.target.checked ? null : 1000 })
                     }
-                    className="accent-cyan-500"
+                    className="accent-blue-500"
                   />
                   Infinite Stream
                 </label>
@@ -194,9 +194,9 @@ export default function ThroughputTab() {
         </div>
 
         {/* Card: Connected Devices & Individual Streams */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#222c3f] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-semibold text-sm">
+            <div className="flex items-center gap-2 text-[#4C9FE8] dark:text-[#5AA7EA] font-semibold text-sm">
               <Server className="w-4 h-4" />
               <span>CONNECTED DEVICES &amp; INDIVIDUAL STREAMS</span>
             </div>
@@ -219,7 +219,7 @@ export default function ThroughputTab() {
                     className={`px-2.5 py-1 rounded text-xs font-mono font-semibold border cursor-pointer transition-colors ${
                       config.device_count === n
                         ? 'bg-indigo-50 border-indigo-400 text-indigo-700 dark:bg-indigo-950 dark:border-indigo-500 dark:text-indigo-300'
-                        : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#161f30] dark:border-[#243147] dark:text-slate-300 dark:hover:bg-[#1e2a40]'
+                        : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-[#151c2a] dark:border-[#253247] dark:text-slate-300 dark:hover:bg-[#3e444e]'
                     }`}
                   >
                     {n}
@@ -237,7 +237,7 @@ export default function ThroughputTab() {
                       updateConfig({ device_count: Math.min(32, Math.max(1, val)) });
                     }
                   }}
-                  className="w-16 bg-slate-50 dark:bg-[#141b29] border border-slate-300 dark:border-[#253248] rounded px-2 py-1 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 text-right outline-none"
+                  className="w-16 bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#222d42] rounded px-2 py-1 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 text-right outline-none"
                 />
               </div>
 
@@ -248,7 +248,7 @@ export default function ThroughputTab() {
                   value={config.sysid}
                   onChange={(e) => updateConfig({ sysid: e.target.value })}
                   placeholder="sim-vehicle-01"
-                  className="w-32 bg-slate-50 dark:bg-[#141b29] border border-slate-300 dark:border-[#253248] rounded px-2 py-1 font-mono text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500"
+                  className="w-32 bg-slate-50 dark:bg-[#353A42] border border-slate-300 dark:border-[#222d42] rounded px-2 py-1 font-mono text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-cyan-500"
                 />
               </div>
             </div>
@@ -258,7 +258,7 @@ export default function ThroughputTab() {
             </span>
 
             {/* Individual Streams List */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pt-2 border-t border-slate-100 dark:border-[#1a2333]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pt-2 border-t border-slate-100 dark:border-[#222c3f]">
               {(telemetry.devices.length > 0
                 ? telemetry.devices
                 : Array.from({ length: config.device_count }, (_, idx) => {
@@ -280,7 +280,7 @@ export default function ThroughputTab() {
               ).map((dev) => (
                 <div
                   key={dev.device_id}
-                  className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 dark:bg-[#141b29] dark:border-[#222d42] text-[11px]"
+                  className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 dark:bg-[#151c2a] dark:border-[#253247] text-[11px]"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
@@ -314,8 +314,8 @@ export default function ThroughputTab() {
         </div>
 
         {/* Card: Custom Payload & Fault Injection */}
-        <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
-          <div className="flex items-center gap-2 mb-3 text-amber-600 dark:text-amber-400 font-semibold text-sm">
+        <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#222c3f] rounded-xl p-5 shadow-xs dark:shadow-md transition-colors">
+          <div className="flex items-center gap-2 mb-3 text-[#4C9FE8] dark:text-[#5AA7EA] font-semibold text-sm">
             <ShieldAlert className="w-4 h-4" />
             <span>CUSTOM PAYLOAD & FAULT INJECTION</span>
           </div>
@@ -326,7 +326,7 @@ export default function ThroughputTab() {
                 type="checkbox"
                 checked={custom.use_custom}
                 onChange={(e) => updateCustom({ use_custom: e.target.checked })}
-                className="accent-amber-500"
+                className="accent-blue-500"
               />
               <span className="font-semibold">Enable Custom Overrides</span>
             </label>
@@ -342,7 +342,7 @@ export default function ThroughputTab() {
                     value={custom.custom_class || ''}
                     onChange={(e) => updateCustom({ custom_class: e.target.value || null })}
                     placeholder="e.g. CustomBolt_M8 or Organic"
-                    className="w-full bg-white border border-slate-300 dark:bg-[#101624] dark:border-[#222c3f] px-2.5 py-1.5 rounded text-xs font-mono text-slate-900 dark:text-white outline-none"
+                    className="w-full bg-white border border-slate-300 dark:bg-[#353A42]/60 dark:border-[#222c3f] px-2.5 py-1.5 rounded text-xs font-mono text-slate-900 dark:text-white outline-none"
                   />
                 </div>
 
@@ -352,7 +352,7 @@ export default function ThroughputTab() {
                       type="checkbox"
                       checked={custom.corrupt_image}
                       onChange={(e) => updateCustom({ corrupt_image: e.target.checked })}
-                      className="accent-rose-500"
+                      className="accent-blue-500"
                     />
                     <span>Inject Corrupted JPEG Bytes (Tests CAS resilience)</span>
                   </label>
@@ -362,7 +362,7 @@ export default function ThroughputTab() {
                       type="checkbox"
                       checked={custom.force_invalid_coords}
                       onChange={(e) => updateCustom({ force_invalid_coords: e.target.checked })}
-                      className="accent-rose-500"
+                      className="accent-blue-500"
                     />
                     <span>Force Invalid Coordinates: (lat, lon) = (-1.0, -1.0)</span>
                   </label>
@@ -374,8 +374,8 @@ export default function ThroughputTab() {
       </div>
 
       {/* Column 2: Randomization Distributions */}
-      <div className="bg-white border border-slate-200 dark:bg-[#0f1422] dark:border-[#1e293b] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
-        <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 font-semibold text-sm">
+      <div className="bg-white border border-slate-200 dark:bg-[#292D33] dark:border-[#222c3f] rounded-xl p-5 shadow-xs dark:shadow-md flex flex-col gap-5 transition-colors">
+        <div className="flex items-center gap-2 text-[#4C9FE8] dark:text-[#5AA7EA] font-semibold text-sm">
           <Sparkles className="w-4 h-4" />
           <span>FOD RANDOMIZATION & BOUNDS</span>
         </div>
@@ -453,7 +453,7 @@ export default function ThroughputTab() {
         </div>
 
         {/* Classification Probability Weights */}
-        <div className="pt-3 border-t border-slate-100 dark:border-[#1a2333]">
+        <div className="pt-3 border-t border-slate-100 dark:border-[#222c3f]">
           <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold block mb-2">
             Classification Distribution Weights:
           </span>
@@ -469,13 +469,13 @@ export default function ThroughputTab() {
                 max="100"
                 value={random.weight_metallic}
                 onChange={(e) => updateRandom({ weight_metallic: parseFloat(e.target.value) })}
-                className="w-full accent-rose-500 cursor-pointer"
+                className="w-full accent-blue-500 cursor-pointer"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
-                <span className="text-blue-600 dark:text-blue-400 font-semibold">Non-Metallic (Rubber, Plastic):</span>
+                <span className="text-rose-600 dark:text-red-400 font-semibold">Non-Metallic (Rubber, Plastic):</span>
                 <span className="font-mono">{random.weight_non_metallic}%</span>
               </div>
               <input
@@ -490,7 +490,7 @@ export default function ThroughputTab() {
 
             <div>
               <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Organic (Wildlife, Leaves):</span>
+                <span className="text-rose-600 dark:text-red-400 font-semibold">Organic (Wildlife, Leaves):</span>
                 <span className="font-mono">{random.weight_organic}%</span>
               </div>
               <input
@@ -499,13 +499,13 @@ export default function ThroughputTab() {
                 max="100"
                 value={random.weight_organic}
                 onChange={(e) => updateRandom({ weight_organic: parseFloat(e.target.value) })}
-                className="w-full accent-emerald-500 cursor-pointer"
+                className="w-full accent-blue-500 cursor-pointer"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
-                <span className="text-amber-600 dark:text-amber-400 font-semibold">Rocks & Asphalt Aggregate:</span>
+                <span className="text-rose-600 dark:text-red-400 font-semibold">Rocks & Asphalt Aggregate:</span>
                 <span className="font-mono">{random.weight_rock}%</span>
               </div>
               <input
@@ -514,7 +514,7 @@ export default function ThroughputTab() {
                 max="100"
                 value={random.weight_rock}
                 onChange={(e) => updateRandom({ weight_rock: parseFloat(e.target.value) })}
-                className="w-full accent-amber-500 cursor-pointer"
+                className="w-full accent-blue-500 cursor-pointer"
               />
             </div>
           </div>

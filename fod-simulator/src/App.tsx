@@ -44,7 +44,7 @@ export default function App() {
   const activeCamCount = cameras.filter((c) => c.enabled && c.connected).length;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-slate-100 text-slate-800 dark:bg-[#080c14] dark:text-slate-100 font-sans transition-colors">
+    <div className="flex flex-col h-screen overflow-hidden bg-[#F8F8F8] text-slate-900 dark:bg-[#22262B] dark:text-slate-100 font-sans transition-colors">
       {/* Top Header & Master Action Bar */}
       <Header />
 
@@ -59,16 +59,16 @@ export default function App() {
       )}
 
       {/* Tab Navigation Ribbon */}
-      <div className="bg-white border-b border-slate-200 dark:bg-[#0c101a] dark:border-[#1a2333] px-6 flex items-center gap-2 select-none transition-colors">
+      <div className="bg-white border-b border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] px-6 flex items-center gap-2 select-none transition-colors">
         <button
           onClick={() => setActiveTab('throughput')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'throughput'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
-          <Sliders className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <Sliders className="w-4 h-4 text-[#4C9FE8] dark:text-[#5AA7EA]" />
           <span>Throughput & Randomizer</span>
         </button>
 
@@ -76,13 +76,13 @@ export default function App() {
           onClick={() => setActiveTab('cameras')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'cameras'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
           <Camera className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span>26-Camera Matrix</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#192336] dark:text-slate-300 dark:border-[#24334f] font-mono">
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#353A42] dark:text-slate-300 dark:border-[#454B53] font-mono">
             {activeCamCount}/26
           </span>
         </button>
@@ -91,7 +91,7 @@ export default function App() {
           onClick={() => setActiveTab('health')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'health'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
@@ -103,13 +103,13 @@ export default function App() {
           onClick={() => setActiveTab('location')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'location'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
           <MapPin className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           <span>Location & Path Map</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#192336] dark:text-slate-300 dark:border-[#24334f] font-mono">
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#353A42] dark:text-slate-300 dark:border-[#454B53] font-mono">
             {telemetry.current_heading.toFixed(0)}°
           </span>
         </button>
@@ -118,14 +118,14 @@ export default function App() {
           onClick={() => setActiveTab('images')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'images'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
           <ImageIcon className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span>Images Feeder</span>
           {folderImages.length > 0 && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#192336] dark:text-slate-300 dark:border-[#24334f] font-mono">
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#353A42] dark:text-slate-300 dark:border-[#454B53] font-mono">
               {folderImages.length}
             </span>
           )}
@@ -135,13 +135,13 @@ export default function App() {
           onClick={() => setActiveTab('coverage')}
           className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
             activeTab === 'coverage'
-              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              ? 'border-[#5AA7EA] text-blue-700 bg-blue-50/80 dark:border-[#5AA7EA] dark:text-white dark:bg-[#2E3E4E]'
               : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
           }`}
         >
           <Grid3x3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>Coverage Polygons</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#192336] dark:text-slate-300 dark:border-[#24334f] font-mono">
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#353A42] dark:text-slate-300 dark:border-[#454B53] font-mono">
             {(coverageConfig.num_cameras * coverageConfig.grid_width_m).toFixed(0)}m
           </span>
         </button>

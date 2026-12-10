@@ -98,7 +98,7 @@ export default function OverlayPlaybackBar({
 
           {/* Live Telemetry Readouts */}
           <div className="flex items-center gap-3 text-[11px] font-mono text-slate-700 dark:text-slate-200">
-            <span className="flex items-center gap-1 font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="flex items-center gap-1 font-bold text-blue-700 dark:text-[#5AA7EA]">
               <Compass
                 className="w-3.5 h-3.5 transition-transform"
                 style={{ transform: `rotate(${vehicle.heading.toFixed(0)}deg)` }}
@@ -115,7 +115,7 @@ export default function OverlayPlaybackBar({
             </span>
 
             {vehicle.activePathName && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#141d2e] border border-slate-200 dark:border-[#24324a] text-cyan-700 dark:text-cyan-300 font-semibold truncate max-w-[145px]">
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#141d2e] border border-slate-200 dark:border-[#24324a] text-blue-700 dark:text-[#5AA7EA] font-semibold truncate max-w-[145px]">
                 {vehicle.activePathIndex !== null ? `#${vehicle.activePathIndex + 1} · ` : ''}
                 {vehicle.activePathName}
               </span>
@@ -145,7 +145,7 @@ export default function OverlayPlaybackBar({
             step="0.5"
             value={vehicle.progressPct}
             onChange={(e) => onScrubProgress(parseFloat(e.target.value))}
-            className="flex-1 h-1.5 accent-cyan-500 cursor-pointer"
+            className="flex-1 h-1.5 accent-[#4C9FE8] cursor-pointer"
           />
           <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 w-16">
             {formatMeters(vehicle.distanceM)}

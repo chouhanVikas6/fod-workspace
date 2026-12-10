@@ -173,7 +173,7 @@ export default function OverlayToolbar({
             onClick={onFitAll}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#172133] dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Crosshair className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+            <Crosshair className="w-3.5 h-3.5 text-[#4C9FE8] dark:text-[#5AA7EA]" />
             <span>Fit All</span>
           </button>
         </div>
@@ -278,7 +278,7 @@ export default function OverlayToolbar({
             }}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#0b101b]/90 backdrop-blur-md border border-slate-200/90 dark:border-[#24324a] shadow-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 transition-colors cursor-pointer"
           >
-            <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+            <Layers className="w-3.5 h-3.5 text-[#4C9FE8] dark:text-[#5AA7EA]" />
             <span>{activeLayerLabel}</span>
             {localTiles.available && layerStyle === 'offline' && (
               <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-mono">
@@ -305,7 +305,7 @@ export default function OverlayToolbar({
                     opt.disabled
                       ? 'opacity-45 cursor-not-allowed text-slate-400'
                       : layerStyle === opt.id
-                        ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 cursor-pointer'
+                        ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-[#5AA7EA] cursor-pointer'
                         : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#172133] cursor-pointer'
                   }`}
                 >

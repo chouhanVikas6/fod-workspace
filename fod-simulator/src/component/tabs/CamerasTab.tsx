@@ -110,7 +110,7 @@ export default function CamerasTab() {
                     type="checkbox"
                     checked={cam.enabled}
                     onChange={(e) => updateCamera(cam.cam_id, { enabled: e.target.checked })}
-                    className="accent-cyan-500"
+                    className="accent-[#4C9FE8]"
                   />
                   <span>Active</span>
                 </label>
@@ -156,7 +156,7 @@ export default function CamerasTab() {
                     step="1"
                     value={cam.intr_fps}
                     onChange={(e) => updateCamera(cam.cam_id, { intr_fps: parseFloat(e.target.value) })}
-                    className="w-full accent-cyan-500 cursor-pointer h-1"
+                    className="w-full accent-[#4C9FE8] cursor-pointer h-1"
                   />
                 </div>
 
