@@ -1,0 +1,53 @@
+# Vision Stream Service pipeline configuration
+
+service:
+  producer_id: "fod-core-01"
+  sysid: "car-01"
+  mock_camera_mode: true       # Set false on vehicle with real LUCID cameras
+  health_log_interval_ms: 5000
+
+ring_buffer:
+  per_camera_capacity: 8       # Bounded slots per camera (drop-oldest on overflow)
+
+preprocessor:
+  input_width: 640
+  input_height: 640
+  batch_size: 8                # Max frames per detector batch
+  batch_flush_timeout_ms: 15   # Max wait before flushing partial batch
+  normalize_scale: 0.0039215686 # 1 / 255.0
+  roi_crop_padding_px: 12
+  encode_crop_jpeg: true
+  jpeg_quality: 82
+
+inference:
+  backend: "mock"              # "tensorrt" | "onnxruntime" | "opencv_dnn" | "mock"
+  detector_model_path: "models/fod_yolo.engine"
+  classifier_model_path: "models/fod_classifier.engine"
+  detector_conf_threshold: 0.35
+  detector_nms_iou_threshold: 0.45
+  classifier_conf_threshold: 0.50
+  class_names:
+    - "metal_debris"
+    - "bolt_nut"
+    - "rubber_tire"
+    - "plastic_fod"
+    - "stone_gravel"
+    - "tool_part"
+
+localization:
+  ground_plane_z_m: 0.0
+  default_sd_m: 0.25
+  max_range_m: 60.0
+  # Fallback vehicle reference pose when RTK stream is not yet attached
+  default_vehicle_pose:
+    lat: 28.556162
+    lon: 77.100281
+    heading_deg: 0.0
+    velocity_mps: 0.0
+
+grpc:
+  listen_address: "0.0.0.0:50061"
+  max_client_queue_size: 64
+  # Downstream fod-backend-car IngestService target (zoid.ingest.IngestService)
+  fod_backend_car_target: "127.0.0.1:50051"
+  forward_to_backend_car: true

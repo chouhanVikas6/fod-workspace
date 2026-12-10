@@ -3,6 +3,7 @@ mod geo_engine;
 mod grpc_client;
 mod image_feeder;
 mod models;
+mod ublox_bus;
 
 use engine::{resolve_local_tiles_dir, SimulatorEngine};
 use grpc_client::GrpcClientManager;
@@ -11,6 +12,7 @@ use models::{
     CustomPayloadConfig, FullStateResponse, HealthConfig, ImageFolderItem, LocalTilesInfo,
     LocationConfig, RandomizationConfig, SimulatorConfig,
 };
+use ublox_bus::{GpsBusConfig, GpsBusStatus};
 use std::sync::Arc;
 use tauri::{Manager, State};
 
@@ -228,6 +230,25 @@ async fn reset_coverage_sim_stats(
 }
 
 #[tauri::command]
+async fn get_gps_bus_state(
+    engine: State<'_, Arc<SimulatorEngine>>,
+) -> Result<(GpsBusConfig, GpsBusStatus), String> {
+    let cfg = engine.ublox_bus.config.read().await.clone();
+    let st = engine.ublox_bus.status.read().await.clone();
+    Ok((cfg, st))
+}
+
+#[tauri::command]
+async fn update_gps_bus_config(
+    engine: State<'_, Arc<SimulatorEngine>>,
+    gps_bus: GpsBusConfig,
+) -> Result<GpsBusStatus, String> {
+    *engine.ublox_bus.config.write().await = gps_bus;
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    Ok(engine.ublox_bus.status.read().await.clone())
+}
+
+#[tauri::command]
 async fn close_splashscreen(window: tauri::Window) {
     if let Some(splashscreen) = window.get_webview_window("splashscreen") {
         let _ = splashscreen.close();
@@ -239,10 +260,11 @@ async fn close_splashscreen(window: tauri::Window) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let engine = Arc::new(SimulatorEngine::new(app.handle().clone()));
+            engine.ublox_bus.spawn();
             engine.spawn_mission_event_listener();
             engine.spawn_local_command_server(50055);
             app.manage(engine);
@@ -275,7 +297,17 @@ pub fn run() {
             send_single_coverage_frame,
             step_coverage_forward,
             reset_coverage_sim_stats,
+            get_gps_bus_state,
+            update_gps_bus_config,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
+            if let Some(engine) = app_handle.try_state::<Arc<SimulatorEngine>>() {
+                engine.ublox_bus.shutdown();
+            }
+        }
+    });
 }

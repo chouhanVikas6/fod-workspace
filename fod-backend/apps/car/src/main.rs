@@ -78,19 +78,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bite = Arc::new(BiteAggregator::new());
     let coverage_merger = Arc::new(CoverageMerger::new());
 
-    // Optional RTK Rover NTRIP Bridge (ATC NTRIP caster -> Car rover GNSS serial port)
-    let rtk_rover_cfg = zoid_rtk::NtripClientConfig::from_env();
-    let rtk_rover_task = if rtk_rover_cfg.enabled {
+    // Optional RTK Rover (Car GNSS serial reader + optional NTRIP corrections -> BiteAggregator)
+    let rtk_rover_cfg = zoid_rtk::RoverConfig::from_env();
+    let (rtk_rover_handle, rtk_bite_task) = if rtk_rover_cfg.enabled {
         tracing::info!(
-            "Starting RTK Rover NTRIP bridge (http://{}:{}/{} -> {})",
-            rtk_rover_cfg.host,
+            "Starting RTK Rover supervisor (port={}, baud={}, rate={}Hz, ntrip={})",
             rtk_rover_cfg.port,
-            rtk_rover_cfg.mountpoint,
-            rtk_rover_cfg.rover_port
+            rtk_rover_cfg.baud,
+            rtk_rover_cfg.nav_rate_hz,
+            rtk_rover_cfg
+                .ntrip
+                .as_ref()
+                .map(|n| format!("http://{}:{}/{}", n.host, n.port, n.mountpoint))
+                .unwrap_or_else(|| "disabled".to_string()),
         );
-        Some(zoid_rtk::spawn_ntrip_rover_bridge(rtk_rover_cfg))
+        let handle = zoid_rtk::spawn_rtk_rover(rtk_rover_cfg);
+        let mut fix_rx = handle.fix_rx.clone();
+        let bite_for_rover = bite.clone();
+        let bridge_task = tokio::spawn(async move {
+            while fix_rx.changed().await.is_ok() {
+                let maybe_fix = *fix_rx.borrow();
+                if let Some(fix) = maybe_fix {
+                    let primary = proto_defination::bite::GpsSensorData {
+                        fix: fix.fix_quality.as_bite_str().to_string(),
+                        sd: fix.h_acc_m,
+                        lat: fix.lat_deg,
+                        lon: fix.lon_deg,
+                        heading: fix.heading_deg,
+                        velocity: fix.speed_mps,
+                    };
+                    bite_for_rover.update_car_data(Some(primary), None).await;
+                }
+            }
+        });
+        (Some(handle), Some(bridge_task))
     } else {
-        None
+        (None, None)
     };
 
     let (group_tx, _) = broadcast::channel(256);
@@ -228,7 +251,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await;
 
     timer_task.abort();
-    if let Some(task) = rtk_rover_task {
+    if let Some(handle) = rtk_rover_handle {
+        handle.shutdown(std::time::Duration::from_secs(2)).await;
+    }
+    if let Some(task) = rtk_bite_task {
         task.abort();
     }
 

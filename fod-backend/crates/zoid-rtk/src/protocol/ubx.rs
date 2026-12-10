@@ -1,6 +1,4 @@
-use bytes::Bytes;
-
-// Standard u-blox Gen 9 / 10 / 20 (HPG) CFG-VALSET key IDs
+/// Standard u-blox Gen 9 / 10 / 20 (HPG) CFG-VALSET key IDs
 pub const KEY_UART1_BAUDRATE: u32 = 0x40520001;
 pub const KEY_UART1INPROT_UBX: u32 = 0x10730001;
 pub const KEY_UART1INPROT_NMEA: u32 = 0x10730002;
@@ -99,139 +97,22 @@ pub fn ubx_cfg_valset(layers: u8, entries: &[(u32, ValValue)]) -> Vec<u8> {
     ubx_frame(0x06, 0x8A, &payload)
 }
 
-/// Standard RTCM3 CRC-24Q (polynomial `0x1864CFB`, init `0`).
-pub fn rtcm3_crc24q(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0;
-    for &byte in data {
-        crc ^= (byte as u32) << 16;
-        for _ in 0..8 {
-            crc <<= 1;
-            if (crc & 0x0100_0000) != 0 {
-                crc ^= 0x0186_4CFB;
-            }
-        }
-    }
-    crc & 0x00FF_FFFF
+/// Split degrees into u-blox `1e-7` deg main value and `1e-9` deg high-precision remainder.
+pub fn split_deg_hp(deg: f64) -> (i32, i8) {
+    let scaled_1e7 = (deg * 1e7).trunc();
+    let main = scaled_1e7 as i32;
+    let rem_deg = deg - (main as f64) * 1e-7;
+    let hp = (rem_deg * 1e9).round().clamp(-99.0, 99.0) as i8;
+    (main, hp)
 }
 
-#[derive(Debug, Clone)]
-pub enum StreamFrame {
-    Ubx {
-        cls: u8,
-        id: u8,
-        payload: Vec<u8>,
-    },
-    Rtcm3 {
-        msg_type: u16,
-        raw: Bytes,
-    },
-}
-
-/// Incremental demultiplexer for mixed UBX + RTCM3 + NMEA/noise serial streams.
-pub struct StreamDemux {
-    buf: Vec<u8>,
-}
-
-impl StreamDemux {
-    pub fn new() -> Self {
-        Self {
-            buf: Vec::with_capacity(8192),
-        }
-    }
-
-    pub fn push(&mut self, chunk: &[u8]) -> Vec<StreamFrame> {
-        self.buf.extend_from_slice(chunk);
-        // Guard against unbounded buffer growth on pure garbage streams
-        if self.buf.len() > 65536 {
-            let keep = self.buf.len().saturating_sub(8192);
-            self.buf.drain(..keep);
-        }
-
-        let mut frames = Vec::new();
-        let mut idx = 0usize;
-
-        while idx < self.buf.len() {
-            let b = self.buf[idx];
-
-            // Candidate UBX frame: 0xB5 0x62
-            if b == 0xB5 {
-                if idx + 1 >= self.buf.len() {
-                    break; // need more bytes
-                }
-                if self.buf[idx + 1] == 0x62 {
-                    if idx + 6 > self.buf.len() {
-                        break; // wait for header
-                    }
-                    let cls = self.buf[idx + 2];
-                    let id = self.buf[idx + 3];
-                    let payload_len =
-                        u16::from_le_bytes([self.buf[idx + 4], self.buf[idx + 5]]) as usize;
-
-                    // Sanity cap for UBX frame length
-                    if payload_len > 8192 {
-                        idx += 1;
-                        continue;
-                    }
-
-                    let total_len = 6 + payload_len + 2;
-                    if idx + total_len > self.buf.len() {
-                        break; // wait for complete frame
-                    }
-
-                    let (ck_a, ck_b) = fletcher8(&self.buf[idx + 2..idx + 6 + payload_len]);
-                    if ck_a == self.buf[idx + 6 + payload_len]
-                        && ck_b == self.buf[idx + 7 + payload_len]
-                    {
-                        let payload = self.buf[idx + 6..idx + 6 + payload_len].to_vec();
-                        frames.push(StreamFrame::Ubx { cls, id, payload });
-                        idx += total_len;
-                        continue;
-                    } else {
-                        // Bad checksum, resync
-                        idx += 1;
-                        continue;
-                    }
-                }
-            }
-
-            // Candidate RTCM3 frame: 0xD3, followed by 6 zero bits + 10-bit length
-            if b == 0xD3 {
-                if idx + 3 > self.buf.len() {
-                    break; // wait for header
-                }
-                if (self.buf[idx + 1] & 0xFC) == 0 {
-                    let payload_len = (((self.buf[idx + 1] & 0x03) as usize) << 8)
-                        | (self.buf[idx + 2] as usize);
-                    let total_len = 3 + payload_len + 3;
-                    if payload_len >= 2 && payload_len <= 1023 {
-                        if idx + total_len > self.buf.len() {
-                            break; // wait for complete frame
-                        }
-                        let expected_crc = rtcm3_crc24q(&self.buf[idx..idx + 3 + payload_len]);
-                        let actual_crc = ((self.buf[idx + 3 + payload_len] as u32) << 16)
-                            | ((self.buf[idx + 4 + payload_len] as u32) << 8)
-                            | (self.buf[idx + 5 + payload_len] as u32);
-                        if expected_crc == actual_crc {
-                            let msg_type = (((self.buf[idx + 3] as u16) << 4)
-                                | ((self.buf[idx + 4] as u16) >> 4))
-                                & 0x0FFF;
-                            let raw = Bytes::copy_from_slice(&self.buf[idx..idx + total_len]);
-                            frames.push(StreamFrame::Rtcm3 { msg_type, raw });
-                            idx += total_len;
-                            continue;
-                        }
-                    }
-                }
-            }
-
-            idx += 1;
-        }
-
-        if idx > 0 {
-            self.buf.drain(..idx);
-        }
-        frames
-    }
+/// Split height in meters into u-blox cm main value and `0.1 mm` high-precision remainder.
+pub fn split_height_hp(alt_m: f64) -> (i32, i8) {
+    let cm = (alt_m * 100.0).trunc();
+    let main = cm as i32;
+    let rem_m = alt_m - (main as f64) * 0.01;
+    let hp = (rem_m * 10_000.0).round().clamp(-99.0, 99.0) as i8;
+    (main, hp)
 }
 
 #[derive(Debug, Clone)]
@@ -282,15 +163,23 @@ fn cstr_slice(slice: &[u8]) -> String {
     String::from_utf8_lossy(&slice[..end]).trim().to_string()
 }
 
+/// Parsed `UBX-NAV-PVT` (0x01 0x07) navigation solution.
 #[derive(Debug, Clone, Copy)]
 pub struct NavPvtInfo {
     pub fix_type: u8,
     pub gnss_fix_ok: bool,
+    /// Carrier phase range solution status from `flags` bits 7..6:
+    /// `0` = no carrier phase, `1` = RTK Float, `2` = RTK Fixed.
+    pub carr_soln: u8,
     pub num_sv: u8,
     pub lon_deg: f64,
     pub lat_deg: f64,
     pub height_m: f64,
     pub h_acc_m: f64,
+    /// Ground speed (2-D) in meters/second (`gSpeed`).
+    pub ground_speed_mps: f64,
+    /// Heading of motion (2-D) in degrees (`headMot`).
+    pub heading_deg: f64,
 }
 
 impl NavPvtInfo {
@@ -299,25 +188,33 @@ impl NavPvtInfo {
             return None;
         }
         let fix_type = payload[20];
-        let gnss_fix_ok = (payload[21] & 0x01) != 0;
+        let flags = payload[21];
+        let gnss_fix_ok = (flags & 0x01) != 0;
+        let carr_soln = (flags >> 6) & 0x03;
         let num_sv = payload[23];
         let lon = i32::from_le_bytes(payload[24..28].try_into().ok()?);
         let lat = i32::from_le_bytes(payload[28..32].try_into().ok()?);
         let height_mm = i32::from_le_bytes(payload[32..36].try_into().ok()?);
         let h_acc_mm = u32::from_le_bytes(payload[40..44].try_into().ok()?);
+        let g_speed_mms = i32::from_le_bytes(payload[60..64].try_into().ok()?);
+        let head_mot_1e5 = i32::from_le_bytes(payload[64..68].try_into().ok()?);
 
         Some(Self {
             fix_type,
             gnss_fix_ok,
+            carr_soln,
             num_sv,
             lon_deg: (lon as f64) * 1e-7,
             lat_deg: (lat as f64) * 1e-7,
             height_m: (height_mm as f64) * 1e-3,
             h_acc_m: (h_acc_mm as f64) * 1e-3,
+            ground_speed_mps: (g_speed_mms.max(0) as f64) * 1e-3,
+            heading_deg: (head_mot_1e5 as f64) * 1e-5,
         })
     }
 }
 
+/// Parsed `UBX-NAV-SVIN` (0x01 0x3B) Survey-In status.
 #[derive(Debug, Clone, Copy)]
 pub struct NavSvinInfo {
     pub dur_s: u32,
@@ -358,52 +255,6 @@ mod tests {
     }
 
     #[test]
-    fn rtcm3_crc_and_demux_roundtrip() {
-        // Construct a valid RTCM3 1005-type frame (msg_type = 1005 = 0x3ED)
-        // First 12 bits of payload: 0x3ED -> byte0 = 0x3E, byte1 high nibble = 0xD0
-        let payload = vec![0x3E, 0xD0, 0x01, 0x02, 0x03, 0x04];
-        let mut rtcm = vec![0xD3, 0x00, payload.len() as u8];
-        rtcm.extend_from_slice(&payload);
-        let crc = rtcm3_crc24q(&rtcm);
-        rtcm.push(((crc >> 16) & 0xFF) as u8);
-        rtcm.push(((crc >> 8) & 0xFF) as u8);
-        rtcm.push((crc & 0xFF) as u8);
-
-        let ubx = ubx_frame(0x0A, 0x04, &[]);
-
-        // Mix garbage + UBX + corrupted RTCM + valid RTCM across split chunks
-        let mut corrupt_rtcm = rtcm.clone();
-        corrupt_rtcm[4] ^= 0xFF;
-
-        let mut stream = Vec::new();
-        stream.extend_from_slice(b"GARBAGE$GPGGA,123\r\n");
-        stream.extend_from_slice(&ubx);
-        stream.extend_from_slice(&corrupt_rtcm);
-        stream.extend_from_slice(&rtcm);
-
-        let mut demux = StreamDemux::new();
-        let mut out = Vec::new();
-        for chunk in stream.chunks(5) {
-            out.extend(demux.push(chunk));
-        }
-
-        assert_eq!(out.len(), 2);
-        match &out[0] {
-            StreamFrame::Ubx { cls, id, payload } => {
-                assert_eq!((*cls, *id, payload.len()), (0x0A, 0x04, 0));
-            }
-            _ => panic!("expected UBX frame first"),
-        }
-        match &out[1] {
-            StreamFrame::Rtcm3 { msg_type, raw } => {
-                assert_eq!(*msg_type, 1005);
-                assert_eq!(raw.as_ref(), rtcm.as_slice());
-            }
-            _ => panic!("expected RTCM3 frame second"),
-        }
-    }
-
-    #[test]
     fn cfg_valset_encoding() {
         let pkt = ubx_cfg_valset(
             LAYER_RAM,
@@ -415,5 +266,31 @@ mod tests {
         // Header (6) + valset hdr (4) + (4+1) + (4+4) + checksum (2) = 25 bytes
         assert_eq!(pkt.len(), 25);
         assert_eq!(&pkt[0..4], &[0xB5, 0x62, 0x06, 0x8A]);
+    }
+
+    #[test]
+    fn nav_pvt_parses_rtk_speed_and_heading() {
+        let mut payload = [0u8; 92];
+        payload[20] = 3; // 3D fix
+        payload[21] = 0x01 | (2 << 6); // gnssFixOK + RTK Fixed (carrSoln = 2)
+        payload[23] = 24; // numSV
+        payload[24..28].copy_from_slice(&(762_700_290i32).to_le_bytes()); // 76.2700290 deg
+        payload[28..32].copy_from_slice(&(99_541_050i32).to_le_bytes()); // 9.9541050 deg
+        payload[32..36].copy_from_slice(&(12_500i32).to_le_bytes()); // 12.5 m
+        payload[40..44].copy_from_slice(&(14u32).to_le_bytes()); // 0.014 m
+        payload[60..64].copy_from_slice(&(5_500i32).to_le_bytes()); // 5.5 m/s
+        payload[64..68].copy_from_slice(&(16_850_000i32).to_le_bytes()); // 168.5 deg
+
+        let pvt = NavPvtInfo::parse(&payload).expect("valid NAV-PVT");
+        assert_eq!(pvt.fix_type, 3);
+        assert!(pvt.gnss_fix_ok);
+        assert_eq!(pvt.carr_soln, 2);
+        assert_eq!(pvt.num_sv, 24);
+        assert!((pvt.lon_deg - 76.270029).abs() < 1e-7);
+        assert!((pvt.lat_deg - 9.954105).abs() < 1e-7);
+        assert!((pvt.height_m - 12.5).abs() < 1e-6);
+        assert!((pvt.h_acc_m - 0.014).abs() < 1e-6);
+        assert!((pvt.ground_speed_mps - 5.5).abs() < 1e-6);
+        assert!((pvt.heading_deg - 168.5).abs() < 1e-5);
     }
 }

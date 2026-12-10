@@ -235,7 +235,7 @@ interface SimulatorStore {
   commandLogs: CommandLogEntry[];
   folderImages: ImageFolderItem[];
   currentFolderPath: string;
-  activeTab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage';
+  activeTab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage' | 'gps';
   coverageConfig: CoverageSimConfig;
   coverageTelemetry: CoverageSimTelemetry;
   coverageBusy: boolean;
@@ -246,7 +246,7 @@ interface SimulatorStore {
 
   // Actions
   toggleTheme: () => void;
-  setActiveTab: (tab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage') => void;
+  setActiveTab: (tab: 'throughput' | 'cameras' | 'health' | 'location' | 'images' | 'custom' | 'coverage' | 'gps') => void;
   loadCoverageState: () => Promise<void>;
   updateCoverageConfig: (patch: Partial<CoverageSimConfig>) => Promise<void>;
   sendSingleCoverageFrame: () => Promise<void>;

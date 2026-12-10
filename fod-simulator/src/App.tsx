@@ -8,7 +8,8 @@ import HealthTab from './component/tabs/HealthTab';
 import LocationTab from './component/tabs/LocationTab';
 import ImagesTab from './component/tabs/ImagesTab';
 import CoverageTab from './component/tabs/CoverageTab';
-import { Sliders, Camera, Activity, MapPin, Image as ImageIcon, AlertCircle, Grid3x3 } from 'lucide-react';
+import GpsBusTab from './component/tabs/GpsBusTab';
+import { Sliders, Camera, Activity, MapPin, Image as ImageIcon, AlertCircle, Grid3x3, Satellite } from 'lucide-react';
 
 export default function App() {
   const {
@@ -145,6 +146,18 @@ export default function App() {
             {(coverageConfig.num_cameras * coverageConfig.grid_width_m).toFixed(0)}m
           </span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('gps')}
+          className={`flex items-center gap-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            activeTab === 'gps'
+              ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60 dark:border-cyan-400 dark:text-cyan-300 dark:bg-[#121927]'
+              : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-[#101624]'
+          }`}
+        >
+          <Satellite className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <span>GPS / u-blox Bus</span>
+        </button>
       </div>
 
       {/* Main Tab Content View */}
@@ -161,6 +174,7 @@ export default function App() {
         {activeTab === 'location' && <LocationTab />}
         {activeTab === 'images' && <ImagesTab />}
         {activeTab === 'coverage' && <CoverageTab />}
+        {activeTab === 'gps' && <GpsBusTab />}
       </main>
 
       {/* Inbound Command Terminal (Persistent in view) */}

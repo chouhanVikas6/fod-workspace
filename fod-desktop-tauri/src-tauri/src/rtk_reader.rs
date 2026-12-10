@@ -336,8 +336,25 @@ async fn find_serial_port(
     if let Some(preferred) = state.mag_control.preferred_port().await {
         excluded.push(preferred);
     }
-    let ports = serialport::available_ports().ok()?;
-    select_preferred_serial_port_excluding(&ports, &excluded).map(|p| (p, true))
+    if let Ok(ports) = serialport::available_ports() {
+        if let Some(real_port) = select_preferred_serial_port_excluding(&ports, &excluded) {
+            return Some((real_port, true));
+        }
+    }
+
+    // Fallback to fod-simulator virtual u-blox rover bus when no physical GNSS USB is attached.
+    #[cfg(unix)]
+    {
+        const VIRTUAL_ROVER_PORT: &str = "/tmp/zoid-rtk-rover";
+        let is_excluded = excluded
+            .iter()
+            .any(|e| ports_match(e, VIRTUAL_ROVER_PORT));
+        if !is_excluded && std::path::Path::new(VIRTUAL_ROVER_PORT).exists() {
+            return Some((VIRTUAL_ROVER_PORT.to_string(), true));
+        }
+    }
+
+    None
 }
 
 fn apply_ubx_packet(pkt: UbxPacket<'_>, state: &mut RtkFixState) -> bool {
