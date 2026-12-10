@@ -118,7 +118,7 @@ const FodDetail = () => {
       </div>
 
       {/* Scrollable top group: Image carousel + metadata directly below */}
-      <div className="w-full flex-1 min-h-0 overflow-y-auto px-3 py-3 flex flex-col gap-3">
+      <div className="w-full flex-1 min-h-0 overflow-hidden overscroll-none px-3 py-2.5 flex flex-col gap-2">
         <FodGrid />
 
         {/* FOD information */}
@@ -389,7 +389,7 @@ export const FodGrid = () => {
         onPointerCancel={() => {
           swipeStartX.current = null;
         }}
-        className="relative w-full aspect-square max-h-[210px] sm:max-h-[250px] lg:max-h-none rounded-md overflow-hidden bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] flex items-center justify-center touch-pan-y cursor-grab active:cursor-grabbing"
+        className="relative w-full aspect-square max-h-[190px] sm:max-h-[220px] xl:max-h-none rounded-md overflow-hidden bg-slate-100 dark:bg-[#202632] border border-slate-200 dark:border-[#2B3542] flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
       >
         {currentFrame ? (
           <Image

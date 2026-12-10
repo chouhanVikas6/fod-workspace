@@ -32,6 +32,7 @@ const MissionControl = () => {
   useSocket();
   const dispatch = useDispatch();
   const [tab, setTab] = useState("dashboard");
+  const [isPreMissionSetupOpen, setIsPreMissionSetupOpen] = useState(false);
   const [userRole, setUserRole] = useState<string>(() =>
     String(Auth.getCurrentUser()?.role ?? "").toUpperCase()
   );
@@ -63,6 +64,7 @@ const MissionControl = () => {
   // Reset UI panels, drawers, modals, and active tab to defaults whenever a mission opens or changes.
   useEffect(() => {
     setTab("dashboard");
+    setIsPreMissionSetupOpen(false);
     dispatch(reset_SelectedFod());
     dispatch(reset_DetailedViewFod());
     dispatch(reset_ClearedDetailedViewFod());
@@ -303,15 +305,19 @@ const MissionControl = () => {
       ) : (
         <>
           <div className="w-[100%] h-[8%] relative z-50">
-            <Header />
+            <Header onOpenSetup={() => setIsPreMissionSetupOpen((prev) => !prev)} />
           </div>
           {/* h-[92%] wrapper: MissionSelector is h-full, so without
                             this it overflows the viewport by the header's 8% and
                             its bottom edge (incl. footer buttons) gets clipped. */}
           <div className="h-[92%] relative z-0">
-            <ErrorBoundary name="Mission Selector">
-              <MissionSelector />
-            </ErrorBoundary>
+            {isPreMissionSetupOpen ? (
+              <Setting open={true} onClose={() => setIsPreMissionSetupOpen(false)} />
+            ) : (
+              <ErrorBoundary name="Mission Selector">
+                <MissionSelector />
+              </ErrorBoundary>
+            )}
           </div>
         </>
       )}

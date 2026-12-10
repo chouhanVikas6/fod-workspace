@@ -36,9 +36,9 @@ const FodFinalReview = () => {
       <div
         ref={fodReviewRef}
         onClick={handleButtonClick}
-        className="h-full w-full bg-white dark:bg-[#1C2129] flex flex-col lg:flex-row justify-between items-stretch overflow-y-auto lg:overflow-hidden"
+        className="h-full w-full bg-white dark:bg-[#1C2129] flex flex-row justify-between items-stretch overflow-hidden"
       >
-        <div className="flex-1 min-w-0 min-h-[280px] sm:min-h-[340px] lg:min-h-0 lg:h-full p-2.5 sm:p-3 lg:p-4 flex flex-col">
+        <div className="flex-1 min-w-0 h-full p-2.5 sm:p-3 lg:p-4 flex flex-col">
           <div className="flex-1 min-h-0 w-full rounded-lg bg-slate-100 dark:bg-[#22262B] border border-slate-200 dark:border-[#2B3542] flex flex-col justify-between gap-3 sm:gap-4 p-3 sm:p-4">
             <div className="flex-1 min-h-0 flex flex-col w-full">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
@@ -55,7 +55,7 @@ const FodFinalReview = () => {
             </div>
           </div>
         </div>
-        <div className="w-full lg:w-[290px] xl:w-[320px] shrink-0 lg:h-full border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-[#2B3542]">
+        <div className="w-[280px] md:w-[290px] xl:w-[320px] shrink-0 h-full border-l border-slate-200 dark:border-[#2B3542]">
           <FodDetail />
         </div>      </div>
     </div>

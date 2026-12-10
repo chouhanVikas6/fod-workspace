@@ -221,7 +221,7 @@ export default function General() {
             <div className="p-4 flex flex-col gap-3">
               {/* FOD Alerts Switch */}
               <div className="flex items-center justify-between">
-                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>FOD alerts</span>
+                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Alert notifications</span>
                 <button
                   type="button"
                   onClick={() => updateSetting('fodAlerts', !settings.fodAlerts)}
@@ -240,7 +240,7 @@ export default function General() {
               {/* Vehicle Disconnect Alerts */}
               <div className="flex items-center justify-between">
                 <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Vehicle disconnect alerts
+                  Vehicle disconnect notifications
                 </span>
                 <button
                   type="button"
@@ -259,7 +259,7 @@ export default function General() {
 
               {/* Overspeed Alerts */}
               <div className="flex items-center justify-between">
-                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Overspeed alerts</span>
+                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Overspeed notifications</span>
                 <button
                   type="button"
                   onClick={() => updateSetting('overspeedAlerts', !settings.overspeedAlerts)}
@@ -295,7 +295,7 @@ export default function General() {
 
               {/* Alert Display Dropdown */}
               <div className="flex items-center justify-between pt-1">
-                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Alert display</span>
+                <span className={`text-xs ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Notification display</span>
                 <select
                   value={settings.alertDisplay}
                   onChange={(e) => updateSetting('alertDisplay', e.target.value)}

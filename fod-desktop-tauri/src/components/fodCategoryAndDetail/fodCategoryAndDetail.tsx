@@ -182,7 +182,7 @@ const FodCategoryAndDetail = () => {
           ? { transform: `translateX(${dragTranslateX}px)` }
           : undefined
       }
-      className={`absolute top-0 bottom-0 right-0 h-full flex z-30 pointer-events-none touch-pan-y ${
+      className={`absolute top-0 bottom-0 right-0 h-full flex z-30 pointer-events-none overscroll-none ${
         isDragging ? "" : "transition-transform duration-300 ease-in-out"
       } ${
         isDragging
@@ -279,7 +279,7 @@ const FodCategoryAndDetail = () => {
             {/* List */}
             <div
               onScroll={handleListScroll}
-              className="flex-1 overflow-y-auto py-2 bg-white dark:bg-[#181C23]"
+              className="flex-1 overflow-y-auto overscroll-contain py-2 bg-white dark:bg-[#181C23]"
             >
               {currentItems.length === 0 ? (
                 <div className="h-40 flex items-center justify-center text-slate-500 dark:text-slate-500 text-xs font-medium">

@@ -30,9 +30,10 @@ type SettingTabKey =
 
 interface SettingProps {
   open: boolean;
+  onClose?: () => void;
 }
 
-export default function Setting({ open }: SettingProps) {
+export default function Setting({ open, onClose }: SettingProps) {
   const t = useTranslations('settings');
   const theme = useSelector((store: RootState) => store.theme.theme);
   const isDark = theme === 'dark';
@@ -121,13 +122,28 @@ export default function Setting({ open }: SettingProps) {
       >
         <div className="p-3.5 space-y-4 overflow-y-auto">
           {/* Section Title */}
-          <div className="px-2 pt-1">
+          <div className="px-2 pt-1 flex items-center justify-between gap-2">
             <h2
               className={`text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'
                 }`}
             >
               {t('settings')}
             </h2>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Back to Mission Selector"
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${isDark
+                  ? 'text-slate-400 hover:text-white hover:bg-white/10'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
+                  }`}
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Main User Navigation Links */}
@@ -319,17 +335,19 @@ export default function Setting({ open }: SettingProps) {
               {/* Cameras */}
               <button
                 type="button"
-                disabled={isAdminAreaDisabled}
+                disabled={isAdminAreaDisabled || !missionNumber}
                 onClick={() => {
-                  if (isAdminAreaDisabled) return;
+                  if (isAdminAreaDisabled || !missionNumber) return;
                   setSelectedTab('cameras');
                 }}
                 title={
                   isAdminAreaDisabled
                     ? 'Admin area is disabled for Collector / Operator'
-                    : 'Cameras'
+                    : !missionNumber
+                      ? 'Open a mission to manage cameras'
+                      : 'Cameras'
                 }
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all ${isAdminAreaDisabled
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all ${(isAdminAreaDisabled || !missionNumber)
                   ? isDark
                     ? 'border border-transparent text-[#9EA4B0] opacity-45 cursor-not-allowed'
                     : 'border border-transparent text-slate-400 opacity-50 cursor-not-allowed'
