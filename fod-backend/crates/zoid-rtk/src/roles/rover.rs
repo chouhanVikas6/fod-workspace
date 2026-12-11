@@ -211,9 +211,11 @@ fn handle_rover_event(
             });
         }
         SerialEvent::Disconnected => {
+            let _ = fix_tx.send(None);
             status_tx.send_modify(|s| {
                 s.state = RtkRoverState::Disconnected;
                 s.port = None;
+                s.latest_fix = None;
                 s.updated_at_unix_ms = now_ms;
             });
         }
@@ -334,5 +336,10 @@ mod tests {
         assert!((fix.speed_mps - 4.2).abs() < 1e-6);
         assert!((fix.heading_deg - 90.0).abs() < 1e-5);
         assert_eq!(status_rx.borrow().state, RtkRoverState::Running);
+
+        handle_rover_event(SerialEvent::Disconnected, &fix_tx, &status_tx);
+        assert!(fix_rx.borrow().is_none());
+        assert!(status_rx.borrow().latest_fix.is_none());
+        assert_eq!(status_rx.borrow().state, RtkRoverState::Disconnected);
     }
 }

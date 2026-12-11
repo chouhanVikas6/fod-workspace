@@ -320,7 +320,7 @@ pub struct RoverConfig {
 impl Default for RoverConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             port: "auto".to_string(),
             usb_serial: None,
             baud: 115200,

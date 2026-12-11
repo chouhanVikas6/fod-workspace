@@ -126,10 +126,6 @@ pub struct GpsBusConfig {
     pub base_survey_in: bool,
     #[serde(default = "default_base_rtcm_hz")]
     pub base_rtcm_rate_hz: u8,
-    /// When true and Rover virtual bus is active, skip sending `CarData` over gRPC `StreamTelemetry`
-    /// so the Car backend gets GPS exclusively from the virtual u-blox serial port.
-    #[serde(default = "default_true")]
-    pub disable_grpc_car_telemetry: bool,
 }
 
 fn default_true() -> bool {
@@ -187,7 +183,6 @@ impl Default for GpsBusConfig {
             base_alt_m: default_alt(),
             base_survey_in: false,
             base_rtcm_rate_hz: default_base_rtcm_hz(),
-            disable_grpc_car_telemetry: true,
         }
     }
 }

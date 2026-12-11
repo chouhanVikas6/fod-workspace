@@ -288,7 +288,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
     total_target_count: 2000,
     mission_id: 1,
     sysid: 'sim-vehicle-01',
-    auto_react: true,
+    auto_react: false,
     device_count: 1,
   },
   cameras: [],

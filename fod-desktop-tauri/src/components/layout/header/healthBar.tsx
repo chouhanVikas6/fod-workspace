@@ -364,12 +364,7 @@ const HealthBar = () => {
         <span className="text-[10px] lg:text-[11px] font-bold tracking-wide lg:tracking-wider uppercase">
           TABLET
         </span>
-        {typeof (RtkData?.data as any)?.lat === "number" &&
-          typeof (RtkData?.data as any)?.lon === "number" && (
-            <span className="hidden xl:inline font-mono text-[10px] text-slate-600 dark:text-slate-300">
-              {(RtkData.data as any).lat.toFixed(5)}, {(RtkData.data as any).lon.toFixed(5)}
-            </span>
-          )}
+       
       </button>
 
       <div className={dividerClass} />

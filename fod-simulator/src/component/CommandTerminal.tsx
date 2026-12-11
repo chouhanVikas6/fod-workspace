@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useSimulatorStore } from '../store';
-import { Terminal, Send, Trash2, Zap } from 'lucide-react';
+import { Terminal, Send, Trash2, Zap, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CommandTerminal() {
   const { commandLogs, config, updateConfig, injectMockCommand, clearCommandLogs } = useSimulatorStore();
   const [customCmd, setCustomCmd] = useState('');
   const [filter, setFilter] = useState<string>('all');
+  const [isExpanded, setIsExpanded] = useState<boolean>(true);
 
   const handleInject = (cmdToInject?: string) => {
     const cmd = cmdToInject || customCmd;
@@ -36,10 +37,25 @@ export default function CommandTerminal() {
   };
 
   return (
-    <div className="bg-white border-t border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] p-4 flex flex-col gap-3 select-none transition-colors">
+    <div
+      className={`bg-white border-t border-slate-200 dark:bg-[#292D33] dark:border-[#383D44] px-4 flex flex-col select-none transition-colors ${
+        isExpanded ? 'py-4 gap-3' : 'py-2.5'
+      }`}
+    >
       {/* Terminal Header & Controls */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          aria-expanded={isExpanded}
+          title={isExpanded ? 'Collapse terminal' : 'Expand terminal'}
+          className="flex items-center gap-2 cursor-pointer group text-left"
+        >
+          {isExpanded ? (
+            <ChevronDown className="w-4 h-4 text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-white transition-colors" />
+          ) : (
+            <ChevronUp className="w-4 h-4 text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-white transition-colors" />
+          )}
           <Terminal className="w-4 h-4 text-[#4C9FE8] dark:text-[#5AA7EA]" />
           <span className="text-xs font-bold text-slate-900 dark:text-white tracking-wider uppercase">
             INBOUND CAR & PPM COMMAND TERMINAL
@@ -47,7 +63,7 @@ export default function CommandTerminal() {
           <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#353A42] dark:text-[#5AA7EA] dark:border-[#454B53]">
             {commandLogs.length} events
           </span>
-        </div>
+        </button>
 
         <div className="flex items-center gap-4 text-xs">
           {/* Auto React Toggle */}
@@ -89,10 +105,32 @@ export default function CommandTerminal() {
             <Trash2 className="w-3.5 h-3.5" />
             Clear
           </button>
+
+          {/* Collapse / Expand Button */}
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            title={isExpanded ? 'Collapse terminal' : 'Expand terminal'}
+            className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 dark:bg-[#141b2a] dark:hover:bg-[#1b2436] dark:border-[#222f44] dark:text-slate-200 cursor-pointer transition-colors"
+          >
+            {isExpanded ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                Collapse
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                Expand
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Quick Mock Injections & Manual Input */}
+      {isExpanded && (
+        <>
+          {/* Quick Mock Injections & Manual Input */}
       <div className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 dark:bg-[#22262B] dark:border-[#383D44] p-2 rounded-lg transition-colors">
         <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider">
           Test Injections:
@@ -197,7 +235,9 @@ export default function CommandTerminal() {
             );
           })
         )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

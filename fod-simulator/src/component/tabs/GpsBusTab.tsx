@@ -30,7 +30,6 @@ export interface GpsBusConfig {
   base_alt_m: number;
   base_survey_in: boolean;
   base_rtcm_rate_hz: number;
-  disable_grpc_car_telemetry: boolean;
 }
 
 export interface GpsBusStatus {
@@ -436,15 +435,6 @@ export default function GpsBusTab() {
                   className="accent-cyan-500"
                 />
                 <span>Follow Location Tab Route</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cfg.disable_grpc_car_telemetry}
-                  onChange={(e) => applyConfig({ ...cfg, disable_grpc_car_telemetry: e.target.checked })}
-                  className="accent-cyan-500"
-                />
-                <span>Mute gRPC Car GPS (Bus-only)</span>
               </label>
             </div>
           </div>

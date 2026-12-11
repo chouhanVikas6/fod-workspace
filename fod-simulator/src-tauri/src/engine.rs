@@ -7,11 +7,11 @@ use crate::models::{
     GeneratedCameraFootprint, HealthConfig, LocationConfig, LoopMode, RandomizationConfig,
     SimulatorConfig, SimulatorTelemetry,
 };
-use crate::ublox_bus::{GpsBusRole, LiveVehicleFix, UbloxBusManager};
+use crate::ublox_bus::{LiveVehicleFix, UbloxBusManager};
 use futures::future::{join_all, try_join_all};
 use proto_defination::ingest::{
-    telemetry_frame::Kind, CameraCoveragePolygon, CameraHealth, CameraHealthBatch, CarData,
-    CoveragePolygonBatch, Detection, DetectionBatch, GeoCoord, GpsFix, IngestStatus, PcHealth,
+    telemetry_frame::Kind, CameraCoveragePolygon, CameraHealth, CameraHealthBatch,
+    CoveragePolygonBatch, Detection, DetectionBatch, GeoCoord, IngestStatus, PcHealth,
     TelemetryFrame,
 };
 use proto_defination::mission_control::mission_control_service_client::MissionControlServiceClient;
@@ -266,9 +266,7 @@ fn build_device_statuses(connections: &[DeviceConnection]) -> Vec<DeviceStreamSt
 async fn send_telemetry_to_devices(
     connections: &[DeviceConnection],
     h_cfg: &HealthConfig,
-    car_pos: &VehiclePosition,
     cam_health_list: Vec<CameraHealth>,
-    include_car_gps: bool,
 ) {
     let now = chrono::Utc::now().timestamp_millis();
     let futs = connections.iter().enumerate().map(|(pos, dev)| {
@@ -278,38 +276,8 @@ async fn send_telemetry_to_devices(
         } else {
             None
         };
-        let car_data = if pos == 0 && include_car_gps {
-            Some(CarData {
-                primary: Some(GpsFix {
-                    fix: h_cfg.gnss_fix.clone(),
-                    sd: h_cfg.gnss_sd,
-                    lat: car_pos.lat,
-                    lon: car_pos.lon,
-                    heading: car_pos.heading_deg,
-                }),
-                secondary: Some(GpsFix {
-                    fix: h_cfg.gnss_fix.clone(),
-                    sd: h_cfg.gnss_sd,
-                    lat: car_pos.lat,
-                    lon: car_pos.lon,
-                    heading: car_pos.heading_deg,
-                }),
-                velocity: car_pos.speed_kmh,
-            })
-        } else {
-            None
-        };
 
         async move {
-            if let Some(cd) = car_data {
-                let _ = dev
-                    .handle
-                    .send_telemetry(TelemetryFrame {
-                        sampled_at_ms: now,
-                        kind: Some(Kind::Car(cd)),
-                    })
-                    .await;
-            }
             if let Some(cams) = cam_list {
                 let _ = dev
                     .handle
@@ -767,17 +735,10 @@ impl SimulatorEngine {
                     )
                     .await
                     {
-                        let bus_cfg = ublox_bus_arc.config.read().await;
-                        let include_car_gps = !(bus_cfg.enabled
-                            && bus_cfg.disable_grpc_car_telemetry
-                            && matches!(bus_cfg.role, GpsBusRole::Rover | GpsBusRole::Both));
-                        drop(bus_cfg);
                         send_telemetry_to_devices(
                             &connections,
                             &h_cfg,
-                            &car_pos,
                             cam_health_list,
-                            include_car_gps,
                         )
                         .await;
                     }
@@ -977,17 +938,10 @@ impl SimulatorEngine {
                 let cams = self.cameras.read().await;
                 make_camera_health_list(&cams)
             };
-            let bus_cfg = self.ublox_bus.config.read().await;
-            let include_car_gps = !(bus_cfg.enabled
-                && bus_cfg.disable_grpc_car_telemetry
-                && matches!(bus_cfg.role, GpsBusRole::Rover | GpsBusRole::Both));
-            drop(bus_cfg);
             send_telemetry_to_devices(
                 &connections,
                 &h_cfg,
-                &car_pos,
                 cam_health_list,
-                include_car_gps,
             )
             .await;
         }

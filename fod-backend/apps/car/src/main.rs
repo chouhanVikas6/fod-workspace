@@ -96,18 +96,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut fix_rx = handle.fix_rx.clone();
         let bite_for_rover = bite.clone();
         let bridge_task = tokio::spawn(async move {
-            while fix_rx.changed().await.is_ok() {
-                let maybe_fix = *fix_rx.borrow();
-                if let Some(fix) = maybe_fix {
-                    let primary = proto_defination::bite::GpsSensorData {
-                        fix: fix.fix_quality.as_bite_str().to_string(),
-                        sd: fix.h_acc_m,
-                        lat: fix.lat_deg,
-                        lon: fix.lon_deg,
-                        heading: fix.heading_deg,
-                        velocity: fix.speed_mps,
-                    };
-                    bite_for_rover.update_car_data(Some(primary), None).await;
+            let no_gps = || proto_defination::bite::GpsSensorData {
+                fix: "NO_GPS".to_string(),
+                sd: -1.0,
+                lat: 0.0,
+                lon: 0.0,
+                heading: 0.0,
+                velocity: 0.0,
+            };
+            let mut has_live_fix = false;
+            loop {
+                match tokio::time::timeout(std::time::Duration::from_secs(3), fix_rx.changed()).await
+                {
+                    Ok(Ok(())) => {
+                        let maybe_fix = *fix_rx.borrow();
+                        if let Some(fix) = maybe_fix {
+                            let primary = proto_defination::bite::GpsSensorData {
+                                fix: fix.fix_quality.as_bite_str().to_string(),
+                                sd: fix.h_acc_m,
+                                lat: fix.lat_deg,
+                                lon: fix.lon_deg,
+                                heading: fix.heading_deg,
+                                velocity: fix.speed_mps,
+                            };
+                            bite_for_rover.update_car_data(Some(primary), None).await;
+                            has_live_fix = true;
+                        } else if has_live_fix {
+                            bite_for_rover.update_car_data(Some(no_gps()), None).await;
+                            has_live_fix = false;
+                        }
+                    }
+                    Ok(Err(_)) => break,
+                    Err(_) => {
+                        if has_live_fix {
+                            bite_for_rover.update_car_data(Some(no_gps()), None).await;
+                            has_live_fix = false;
+                        }
+                    }
                 }
             }
         });
