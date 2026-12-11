@@ -1,15 +1,14 @@
-pub mod base_manager;
 pub mod config;
-pub mod discovery;
+pub mod device;
 pub mod ntrip;
-pub mod ntrip_client;
 pub mod protocol;
+pub mod roles;
 pub mod status;
 
-pub use base_manager::RtkCommand;
-pub use config::{BasePositionMode, RtkConfig};
-pub use ntrip_client::{NtripClientConfig, spawn_ntrip_rover_bridge};
-pub use status::{RtkBaseState, RtkBaseStatus};
+pub use config::{BasePositionMode, DeviceFilter, NtripClientConfig, RoverConfig, RtkConfig};
+pub use roles::base::RtkCommand;
+pub use roles::rover::{RtkRoverHandle, spawn_rtk_rover};
+pub use status::{FixQuality, GnssFix, RtkBaseState, RtkBaseStatus, RtkRoverState, RtkRoverStatus};
 
 use bytes::Bytes;
 use ntrip::NtripCasterConfig;
@@ -50,7 +49,7 @@ impl RtkHandle {
     }
 }
 
-/// Spawn the RTK Base Station supervisor and built-in NTRIP v1/v2 caster.
+/// Spawn the ATC RTK Base Station supervisor and built-in NTRIP v1/v2 caster.
 pub fn spawn_rtk_base(config: RtkConfig) -> RtkHandle {
     let (rtcm_tx, _) = broadcast::channel::<Bytes>(256);
     let (status_tx, status_rx) = watch::channel(RtkBaseStatus::default());
@@ -66,7 +65,7 @@ pub fn spawn_rtk_base(config: RtkConfig) -> RtkHandle {
         pass: config.ntrip_pass.clone(),
     };
 
-    let base_task = tokio::spawn(base_manager::run_base_supervisor_with_shutdown(
+    let base_task = tokio::spawn(roles::base::run_base_supervisor_with_shutdown(
         config,
         rtcm_tx.clone(),
         status_tx.clone(),
@@ -92,4 +91,23 @@ pub fn spawn_rtk_base(config: RtkConfig) -> RtkHandle {
         ntrip_task,
         shutdown_tx,
     }
+}
+
+/// Backward-compatible helper that spawns a Car RTK Rover using an `NtripClientConfig`.
+/// Prefer `spawn_rtk_rover(RoverConfig)` for new callers.
+pub fn spawn_ntrip_rover_bridge(cfg: NtripClientConfig) -> RtkRoverHandle {
+    let rover_cfg = RoverConfig {
+        enabled: cfg.enabled,
+        port: if cfg.rover_port.is_empty() {
+            "auto".to_string()
+        } else {
+            cfg.rover_port.clone()
+        },
+        usb_serial: None,
+        baud: cfg.rover_baud,
+        configure_rover: true,
+        nav_rate_hz: 5,
+        ntrip: Some(cfg),
+    };
+    spawn_rtk_rover(rover_cfg)
 }

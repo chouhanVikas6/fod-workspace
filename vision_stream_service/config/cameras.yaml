@@ -1,0 +1,57 @@
+# Camera array configuration (supports up to 30 LUCID GigE Vision cameras with PTP)
+# Calibration intrinsics: [fx, fy, cx, cy]
+# Extrinsics (camera -> vehicle body frame):
+#   translation_m: [tx, ty, tz] (x=forward, y=left, z=up from ground)
+#   rotation_rpy_deg: [roll, pitch, yaw]
+
+ptp:
+  enabled: true
+  max_offset_ns: 50000
+  sync_timeout_ms: 5000
+
+defaults:
+  width: 1920
+  height: 1080
+  pixel_format: "BGR8"
+  fps: 15.0
+  exposure_us: 4000.0
+  gain_db: 0.0
+  packet_size: 9000
+  packet_delay_ns: 0
+
+cameras:
+  - id: "cam-01"
+    ip: "192.168.10.101"
+    serial: "LUCID-0001"
+    enabled: true
+    intrinsics: { fx: 1420.0, fy: 1420.0, cx: 960.0, cy: 540.0 }
+    extrinsics:
+      translation_m: [1.80, 0.90, 2.10]
+      rotation_rpy_deg: [0.0, 32.0, -20.0]
+
+  - id: "cam-02"
+    ip: "192.168.10.102"
+    serial: "LUCID-0002"
+    enabled: true
+    intrinsics: { fx: 1420.0, fy: 1420.0, cx: 960.0, cy: 540.0 }
+    extrinsics:
+      translation_m: [1.80, 0.30, 2.10]
+      rotation_rpy_deg: [0.0, 32.0, -7.0]
+
+  - id: "cam-03"
+    ip: "192.168.10.103"
+    serial: "LUCID-0003"
+    enabled: true
+    intrinsics: { fx: 1420.0, fy: 1420.0, cx: 960.0, cy: 540.0 }
+    extrinsics:
+      translation_m: [1.80, -0.30, 2.10]
+      rotation_rpy_deg: [0.0, 32.0, 7.0]
+
+  - id: "cam-04"
+    ip: "192.168.10.104"
+    serial: "LUCID-0004"
+    enabled: true
+    intrinsics: { fx: 1420.0, fy: 1420.0, cx: 960.0, cy: 540.0 }
+    extrinsics:
+      translation_m: [1.80, -0.90, 2.10]
+      rotation_rpy_deg: [0.0, 32.0, 20.0]

@@ -7,6 +7,7 @@ use crate::models::{
     GeneratedCameraFootprint, HealthConfig, LocationConfig, LoopMode, RandomizationConfig,
     SimulatorConfig, SimulatorTelemetry,
 };
+use crate::ublox_bus::{GpsBusRole, LiveVehicleFix, UbloxBusManager};
 use futures::future::{join_all, try_join_all};
 use proto_defination::ingest::{
     telemetry_frame::Kind, CameraCoveragePolygon, CameraHealth, CameraHealthBatch, CarData,
@@ -175,6 +176,7 @@ pub struct SimulatorEngine {
     pub custom_config: Arc<RwLock<CustomPayloadConfig>>,
     pub coverage_config: Arc<RwLock<CoverageSimConfig>>,
     pub coverage_telemetry: Arc<RwLock<CoverageSimTelemetry>>,
+    pub ublox_bus: Arc<UbloxBusManager>,
     pub image_feeder: ImageFeeder,
     pub command_logs: Arc<RwLock<Vec<CommandLogEntry>>>,
 
@@ -266,6 +268,7 @@ async fn send_telemetry_to_devices(
     h_cfg: &HealthConfig,
     car_pos: &VehiclePosition,
     cam_health_list: Vec<CameraHealth>,
+    include_car_gps: bool,
 ) {
     let now = chrono::Utc::now().timestamp_millis();
     let futs = connections.iter().enumerate().map(|(pos, dev)| {
@@ -275,7 +278,7 @@ async fn send_telemetry_to_devices(
         } else {
             None
         };
-        let car_data = if pos == 0 {
+        let car_data = if pos == 0 && include_car_gps {
             Some(CarData {
                 primary: Some(GpsFix {
                     fix: h_cfg.gnss_fix.clone(),
@@ -362,6 +365,15 @@ impl SimulatorEngine {
     pub fn new(app_handle: AppHandle) -> Self {
         let default_loc = LocationConfig::default();
         let initial_geo = Arc::new(GeoEngine::new(&default_loc));
+        let initial_pos = initial_geo.sample_at_distance(0.0, 0.0, true);
+        let ublox_bus = Arc::new(UbloxBusManager::new());
+        ublox_bus.update_live_vehicle(LiveVehicleFix {
+            lat: initial_pos.lat,
+            lon: initial_pos.lon,
+            alt_m: 12.5,
+            heading_deg: initial_pos.heading_deg,
+            speed_kmh: initial_pos.speed_kmh,
+        });
         Self {
             app_handle,
             config: Arc::new(RwLock::new(SimulatorConfig::default())),
@@ -372,6 +384,7 @@ impl SimulatorEngine {
             custom_config: Arc::new(RwLock::new(CustomPayloadConfig::default())),
             coverage_config: Arc::new(RwLock::new(CoverageSimConfig::default())),
             coverage_telemetry: Arc::new(RwLock::new(CoverageSimTelemetry::default())),
+            ublox_bus,
             image_feeder: ImageFeeder::new(),
             command_logs: Arc::new(RwLock::new(Vec::new())),
             path_state: Arc::new(RwLock::new(SimPathState::default())),
@@ -487,6 +500,7 @@ impl SimulatorEngine {
         let total_sent_counter = self.total_sent.clone();
         let device_cursor = self.next_device_cursor.clone();
         let cumulative = self.cumulative.clone();
+        let ublox_bus_arc = self.ublox_bus.clone();
         let app = self.app_handle.clone();
 
         tauri::async_runtime::spawn(async move {
@@ -534,6 +548,14 @@ impl SimulatorEngine {
                     let pos = advance_path_state(&mut ps, &geo_engine, dt);
                     (pos, ps.lap_count)
                 };
+
+                ublox_bus_arc.update_live_vehicle(LiveVehicleFix {
+                    lat: car_pos.lat,
+                    lon: car_pos.lon,
+                    alt_m: 12.5,
+                    heading_deg: car_pos.heading_deg,
+                    speed_kmh: car_pos.speed_kmh,
+                });
 
                 // Collect active cameras
                 let active_cameras: Vec<CameraConfig> = {
@@ -745,8 +767,19 @@ impl SimulatorEngine {
                     )
                     .await
                     {
-                        send_telemetry_to_devices(&connections, &h_cfg, &car_pos, cam_health_list)
-                            .await;
+                        let bus_cfg = ublox_bus_arc.config.read().await;
+                        let include_car_gps = !(bus_cfg.enabled
+                            && bus_cfg.disable_grpc_car_telemetry
+                            && matches!(bus_cfg.role, GpsBusRole::Rover | GpsBusRole::Both));
+                        drop(bus_cfg);
+                        send_telemetry_to_devices(
+                            &connections,
+                            &h_cfg,
+                            &car_pos,
+                            cam_health_list,
+                            include_car_gps,
+                        )
+                        .await;
                     }
                 }
 
@@ -933,11 +966,30 @@ impl SimulatorEngine {
         {
             let h_cfg = self.health_config.read().await.clone();
             let (car_pos, _) = self.current_vehicle_position().await;
+            self.ublox_bus.update_live_vehicle(LiveVehicleFix {
+                lat: car_pos.lat,
+                lon: car_pos.lon,
+                alt_m: 12.5,
+                heading_deg: car_pos.heading_deg,
+                speed_kmh: car_pos.speed_kmh,
+            });
             let cam_health_list = {
                 let cams = self.cameras.read().await;
                 make_camera_health_list(&cams)
             };
-            send_telemetry_to_devices(&connections, &h_cfg, &car_pos, cam_health_list).await;
+            let bus_cfg = self.ublox_bus.config.read().await;
+            let include_car_gps = !(bus_cfg.enabled
+                && bus_cfg.disable_grpc_car_telemetry
+                && matches!(bus_cfg.role, GpsBusRole::Rover | GpsBusRole::Both));
+            drop(bus_cfg);
+            send_telemetry_to_devices(
+                &connections,
+                &h_cfg,
+                &car_pos,
+                cam_health_list,
+                include_car_gps,
+            )
+            .await;
         }
 
         self.emit_current_telemetry().await;

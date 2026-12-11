@@ -198,18 +198,7 @@ async fn handle_client(
     }
 
     let target_mount = format!("/{}", cfg.mountpoint);
-    if path == "/" || path.eq_ignore_ascii_case("/sourcetable") {
-        let body = build_sourcetable(&cfg.mountpoint, cfg.user.is_some());
-        let resp = format!(
-            "SOURCETABLE 200 OK\r\nServer: ZOID-ATC-NTRIP/1.0\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
-        socket.write_all(resp.as_bytes()).await?;
-        return Ok(());
-    }
-
-    if path != target_mount {
+    if path == "/" || path.eq_ignore_ascii_case("/sourcetable") || path != target_mount {
         let body = build_sourcetable(&cfg.mountpoint, cfg.user.is_some());
         let resp = format!(
             "SOURCETABLE 200 OK\r\nServer: ZOID-ATC-NTRIP/1.0\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
