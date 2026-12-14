@@ -1,7 +1,7 @@
 use proto_defination::bite::bite_service_server::BiteService;
 use proto_defination::bite::{
     BiteState, BiteStreamSubscription, GetBiteStateRequest, GetHistoricalDataRequest,
-    HistoricalBiteResponse,
+    HistoricalBiteResponse, ReportCollectorLocationRequest, ReportCollectorLocationResponse,
 };
 use proto_defination::fod_group::FodGroupEntity;
 use std::pin::Pin;
@@ -33,7 +33,9 @@ fn enrich_available_collectors(
     mut state: BiteState,
     group_tx: &broadcast::Sender<FodGroupEntity>,
 ) -> BiteState {
-    let collector_count = group_tx.receiver_count();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    BiteAggregator::prune_stale_collectors(&mut state, now_ms, BiteAggregator::COLLECTOR_STALE_MS);
+    let collector_count = group_tx.receiver_count().max(state.collectors.len());
     state
         .available_devices
         .retain(|d| !d.starts_with("collector"));
@@ -76,5 +78,15 @@ impl BiteService for BiteServiceImpl {
         let stream = WatchStream::new(rx)
             .map(move |state| Ok(enrich_available_collectors(state, &group_tx)));
         Ok(Response::new(Box::pin(stream)))
+    }
+
+    async fn report_collector_location(
+        &self,
+        request: Request<ReportCollectorLocationRequest>,
+    ) -> Result<Response<ReportCollectorLocationResponse>, Status> {
+        if let Some(collector) = request.into_inner().collector {
+            self.aggregator.upsert_collector_location(collector).await;
+        }
+        Ok(Response::new(ReportCollectorLocationResponse { ok: true }))
     }
 }

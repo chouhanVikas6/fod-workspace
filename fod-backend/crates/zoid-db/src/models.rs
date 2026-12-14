@@ -37,10 +37,10 @@ pub enum ClearedFodStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "user_role", rename_all = "snake_case")]
 pub enum UserRole {
+    SuperAdmin,
     Admin,
+    Operator,
     Collector,
-    Driver,
-    Guest,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -429,10 +429,10 @@ pub struct UserRow {
 impl UserRow {
     pub fn to_proto(&self) -> proto_defination::user::UserEntity {
         let role = match self.role {
+            UserRole::SuperAdmin => proto_defination::user::UserRole::SuperAdmin as i32,
             UserRole::Admin => proto_defination::user::UserRole::Admin as i32,
+            UserRole::Operator => proto_defination::user::UserRole::Operator as i32,
             UserRole::Collector => proto_defination::user::UserRole::Collector as i32,
-            UserRole::Driver => proto_defination::user::UserRole::Driver as i32,
-            UserRole::Guest => proto_defination::user::UserRole::Guest as i32,
         };
         proto_defination::user::UserEntity {
             id: self.id.to_string(),

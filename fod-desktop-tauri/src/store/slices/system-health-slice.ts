@@ -1,5 +1,16 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+export interface CollectorLocationItem {
+    collectorId: string;
+    label: string;
+    lat: number;
+    lon: number;
+    heading?: number;
+    fix?: string;
+    sd?: number;
+    updatedAtMs?: number;
+}
+
 export interface SystemHealthStateType {
     carData:{
         data: {
@@ -17,6 +28,8 @@ export interface SystemHealthStateType {
         connected:boolean
     },
     availableCommunication:[],
+    collectors?: CollectorLocationItem[],
+    selfCollectorId?: string,
     camera:null,
     byteData?: {
         data: any,
@@ -42,6 +55,8 @@ const initialState: SystemHealthStateType = {
         connected:false
     },
     availableCommunication:[],
+    collectors: [],
+    selfCollectorId: '',
     camera:null,
     byteData: {
         data: null,
@@ -58,7 +73,7 @@ const SystemHealthReducer = createSlice({
             // Payloads arrive from two sources (gui socket broadcast and the
             // bite-data SSE stream) — merge only the fields that are present so
             // a partial payload never wipes the other source's data.
-            const { carData, RtkData, magnetometer, AiHealth, latency, availableCommunication, camera, byteData } = action.payload;
+            const { carData, RtkData, magnetometer, AiHealth, latency, availableCommunication, collectors, selfCollectorId, camera, byteData } = action.payload;
             if (carData) state.carData = carData;
             if (RtkData) state.RtkData = RtkData;
             if (magnetometer) state.magnetometer = magnetometer;
@@ -73,6 +88,8 @@ const SystemHealthReducer = createSlice({
             }
             if (latency) state.latency = latency;
             if (availableCommunication) state.availableCommunication = availableCommunication;
+            if (Array.isArray(collectors)) state.collectors = collectors;
+            if (typeof selfCollectorId === 'string' && selfCollectorId) state.selfCollectorId = selfCollectorId;
             if (camera !== undefined) state.camera = camera;
             if (byteData) {
                 state.byteData = byteData;

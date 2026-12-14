@@ -45,6 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         format!("{}/replication.proto", proto_dir),
         format!("{}/user.proto", proto_dir),
         format!("{}/rtk.proto", proto_dir),
+        format!("{}/camera_stream.proto", proto_dir),
     ];
 
     println!("cargo:rerun-if-changed=../../proto");

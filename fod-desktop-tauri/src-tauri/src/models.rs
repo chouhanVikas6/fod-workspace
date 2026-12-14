@@ -111,18 +111,18 @@ pub enum ClearedFodStatus {
 
 #[derive(sqlx::Type, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
+    #[sqlx(rename = "SUPER_ADMIN")]
+    #[serde(rename = "SUPER_ADMIN")]
+    SuperAdmin,
     #[sqlx(rename = "ADMIN")]
     #[serde(rename = "ADMIN")]
     Admin,
-    #[sqlx(rename = "GUEST")]
-    #[serde(rename = "GUEST")]
-    Guest,
+    #[sqlx(rename = "OPERATOR")]
+    #[serde(rename = "OPERATOR")]
+    Operator,
     #[sqlx(rename = "COLLECTOR")]
     #[serde(rename = "COLLECTOR")]
     Collector,
-    #[sqlx(rename = "DRIVER")]
-    #[serde(rename = "DRIVER")]
-    Driver,
 }
 
 #[derive(sqlx::FromRow, Serialize, Clone, Debug)]

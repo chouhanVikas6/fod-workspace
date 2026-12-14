@@ -90,6 +90,7 @@ add_library(vision_core STATIC
     src/inference_engine.cpp
     src/spatial_localizer.cpp
     src/grpc_streamer.cpp
+    src/preview_streamer.cpp
     src/metrics.cpp
     ${PROTO_SRCS}
 )
@@ -127,10 +128,16 @@ if(VISION_ENABLE_ARENA_SDK)
         )
         target_link_directories(vision_core PUBLIC
             "${ARENA_SDK_ROOT}/lib64"
+            "${ARENA_SDK_ROOT}/GenICam/library/lib/Linux64_x64"
             "${ARENA_SDK_ROOT}/GenICam/library/CPP/lib/Linux64_x64"
         )
     endif()
-    target_link_libraries(vision_core PUBLIC arena save gentl)
+    target_link_libraries(vision_core PUBLIC
+        arena
+        gentl
+        GCBase_gcc54_v3_3_LUCID
+        GenApi_gcc54_v3_3_LUCID
+    )
 endif()
 
 if(VISION_ENABLE_TENSORRT)

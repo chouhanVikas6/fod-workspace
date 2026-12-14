@@ -5,7 +5,9 @@
 #include "vision/types.hpp"
 
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -47,7 +49,11 @@ public:
     [[nodiscard]] std::vector<std::shared_ptr<RingBuffer<Frame>>> ring_buffers() const;
     [[nodiscard]] std::shared_ptr<RingBuffer<Frame>> ring_buffer_for(const std::string& cam_id) const;
 
+    using PreviewCallback = std::function<void(const Frame&)>;
+    void set_preview_callback(PreviewCallback cb);
+
 private:
+    void notify_preview(const Frame& frame);
     void run_mock_camera_loop(const CameraConfig& cam, std::shared_ptr<RingBuffer<Frame>> ring);
     void run_arena_camera_loop(const CameraConfig& cam, std::shared_ptr<RingBuffer<Frame>> ring);
 
@@ -60,6 +66,10 @@ private:
     std::unordered_map<std::string, std::shared_ptr<RingBuffer<Frame>>> rings_;
     std::vector<std::thread> workers_;
     std::atomic<bool> running_{false};
+
+    std::atomic<bool> has_preview_cb_{false};
+    std::mutex preview_cb_mu_;
+    PreviewCallback preview_cb_;
 };
 
 } // namespace vision

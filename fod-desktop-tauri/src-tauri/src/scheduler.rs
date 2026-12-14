@@ -1696,10 +1696,10 @@ async fn sync_users_cycle(state: &AppState, full_reconcile: bool) -> anyhow::Res
 
     for u in incoming.users {
         let role = match proto_defination::user::UserRole::try_from(u.role).unwrap_or(proto_defination::user::UserRole::Collector) {
+            proto_defination::user::UserRole::SuperAdmin => "SUPER_ADMIN",
             proto_defination::user::UserRole::Admin => "ADMIN",
+            proto_defination::user::UserRole::Operator => "OPERATOR",
             proto_defination::user::UserRole::Collector => "COLLECTOR",
-            proto_defination::user::UserRole::Driver => "DRIVER",
-            proto_defination::user::UserRole::Guest => "GUEST",
             _ => "COLLECTOR",
         };
 

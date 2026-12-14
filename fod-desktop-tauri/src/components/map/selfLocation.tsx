@@ -48,7 +48,7 @@ const SelfLocation = ({ map }) => {
 
       const labelEl = document.createElement("span");
       labelEl.className = "map-marker-label";
-      labelEl.textContent = "Collector";
+      labelEl.textContent = "My Location";
       el.appendChild(labelEl);
       labelRef.current = labelEl;
 

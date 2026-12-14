@@ -2,7 +2,8 @@ use proto_defination::bite::bite_service_client::BiteServiceClient;
 use proto_defination::bite::bite_service_server::BiteService;
 use proto_defination::bite::{
     BiteState, BiteStreamSubscription, GetBiteStateRequest, GetHistoricalDataRequest,
-    HistoricalBiteResponse, PcHealthMetrics,
+    HistoricalBiteResponse, PcHealthMetrics, ReportCollectorLocationRequest,
+    ReportCollectorLocationResponse,
 };
 use std::pin::Pin;
 use std::sync::Arc;
@@ -28,7 +29,10 @@ impl BiteService for AtcBiteServiceImpl {
         &self,
         _request: Request<GetBiteStateRequest>,
     ) -> Result<Response<BiteState>, Status> {
-        Ok(Response::new(self.aggregator.current_state()))
+        let mut st = self.aggregator.current_state();
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        BiteAggregator::prune_stale_collectors(&mut st, now_ms, BiteAggregator::COLLECTOR_STALE_MS);
+        Ok(Response::new(st))
     }
 
     async fn get_historical_data(
@@ -50,6 +54,16 @@ impl BiteService for AtcBiteServiceImpl {
         let rx = self.aggregator.subscribe();
         let stream = WatchStream::new(rx).map(Ok);
         Ok(Response::new(Box::pin(stream)))
+    }
+
+    async fn report_collector_location(
+        &self,
+        request: Request<ReportCollectorLocationRequest>,
+    ) -> Result<Response<ReportCollectorLocationResponse>, Status> {
+        if let Some(collector) = request.into_inner().collector {
+            self.aggregator.upsert_collector_location(collector).await;
+        }
+        Ok(Response::new(ReportCollectorLocationResponse { ok: true }))
     }
 }
 
@@ -160,6 +174,23 @@ pub fn spawn_health_collector(
                         st.ping_latency_ms = car_state.ping_latency_ms;
                         st.connected = car_state.connected;
                         st.available_devices = car_state.available_devices;
+                        let now_ms = chrono::Utc::now().timestamp_millis();
+                        BiteAggregator::prune_stale_collectors(
+                            st,
+                            now_ms,
+                            BiteAggregator::COLLECTOR_STALE_MS,
+                        );
+                        for c in car_state.collectors {
+                            if let Some(existing) =
+                                st.collectors.iter_mut().find(|e| e.collector_id == c.collector_id)
+                            {
+                                if c.updated_at_ms >= existing.updated_at_ms {
+                                    *existing = c;
+                                }
+                            } else {
+                                st.collectors.push(c);
+                            }
+                        }
                         for (node, metrics) in car_state.pc_nodes {
                             if node != "atc-server" {
                                 st.pc_nodes.insert(node, metrics);

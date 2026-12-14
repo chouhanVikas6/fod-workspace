@@ -12,6 +12,14 @@ import {
 } from 'react-icons/hi2';
 import axiosClient from '@/utils/axios';
 import { toast } from 'react-toastify';
+import {
+  formatRoleLabel,
+  isAdminOrAboveRole,
+  normalizeRole,
+  ROLE_LABELS,
+  SYSTEM_ROLES,
+  SystemRole,
+} from '@/utils/roles';
 
 interface UserRecord {
   id: string;
@@ -19,7 +27,7 @@ interface UserRecord {
   firstName?: string;
   lastName?: string;
   email?: string;
-  role: 'ADMIN' | 'COLLECTOR' | 'ATC';
+  role: SystemRole;
   assignedVehicle: string;
   status: 'Active' | 'Offline' | 'Suspended';
   accessLiveCameras: boolean;
@@ -34,7 +42,7 @@ const INITIAL_USERS: UserRecord[] = [
     firstName: 'Tanish',
     lastName: 'Zoid',
     email: 'tanish@zoidtech.co.in',
-    role: 'ATC',
+    role: 'SUPER_ADMIN',
     assignedVehicle: 'All',
     status: 'Active',
     accessLiveCameras: true,
@@ -60,7 +68,7 @@ const INITIAL_USERS: UserRecord[] = [
     firstName: 'Anish',
     lastName: 'Zoid',
     email: 'anish@zoidtech.co.in',
-    role: 'COLLECTOR',
+    role: 'OPERATOR',
     assignedVehicle: 'CAR2',
     status: 'Active',
     accessLiveCameras: true,
@@ -73,12 +81,12 @@ const INITIAL_USERS: UserRecord[] = [
     firstName: 'Vikas',
     lastName: 'Zoid',
     email: 'vikas@zoidtech.co.in',
-    role: 'ATC',
+    role: 'ADMIN',
     assignedVehicle: 'All',
     status: 'Active',
     accessLiveCameras: true,
-    accessConfirmFod: false,
-    accessSystemSettings: false,
+    accessConfirmFod: true,
+    accessSystemSettings: true,
   },
   {
     id: 'u-5',
@@ -99,7 +107,7 @@ const INITIAL_USERS: UserRecord[] = [
     firstName: 'Tanish',
     lastName: 'Zoid',
     email: 'tanish3@zoidtech.co.in',
-    role: 'COLLECTOR',
+    role: 'OPERATOR',
     assignedVehicle: 'CAR2',
     status: 'Suspended',
     accessLiveCameras: false,
@@ -116,7 +124,7 @@ export default function UserManagement() {
   const [selectedUserId, setSelectedUserId] = useState<string>('u-2');
   const [mobileTab, setMobileTab] = useState<'users' | 'profile'>('users');
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'COLLECTOR'>('ALL');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | SystemRole>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   // Add User Modal State
@@ -125,14 +133,14 @@ export default function UserManagement() {
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState<'ADMIN' | 'COLLECTOR' | 'ATC'>('COLLECTOR');
+  const [newRole, setNewRole] = useState<SystemRole>('COLLECTOR');
   const [newVehicle, setNewVehicle] = useState('CAR1');
 
   // Edit Drawer Form States
   const [editUsername, setEditUsername] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
-  const [editRole, setEditRole] = useState<'ADMIN' | 'COLLECTOR' | 'ATC'>('COLLECTOR');
+  const [editRole, setEditRole] = useState<SystemRole>('COLLECTOR');
   const [editVehicle, setEditVehicle] = useState('CAR1');
   const [editLiveCams, setEditLiveCams] = useState(true);
   const [editConfirmFod, setEditConfirmFod] = useState(true);
@@ -169,7 +177,7 @@ export default function UserManagement() {
       .then((res) => {
         if (!cancelled && res.data?.users && Array.isArray(res.data.users) && res.data.users.length > 0) {
           const mapped: UserRecord[] = res.data.users.map((u: any, idx: number) => {
-            const roleStr = String(u.role || 'COLLECTOR').toUpperCase() as any;
+            const normalizedRole = normalizeRole(u.role);
 
             return {
               id: u.id || `real-${idx}`,
@@ -177,12 +185,12 @@ export default function UserManagement() {
               firstName: u.firstName || (u.userName || 'Operator'),
               lastName: u.lastName || '',
               email: u.email || `${u.username || 'user'}@zoidtech.co.in`,
-              role: roleStr === 'ADMIN' ? 'ADMIN' : roleStr === 'ATC' ? 'ATC' : 'COLLECTOR',
+              role: normalizedRole,
               assignedVehicle: u.assignedVehicle || (idx % 2 === 0 ? 'CAR1' : 'CAR2'),
               status: u.isActive === false ? 'Offline' : 'Active',
               accessLiveCameras: true,
               accessConfirmFod: true,
-              accessSystemSettings: roleStr === 'ADMIN',
+              accessSystemSettings: isAdminOrAboveRole(normalizedRole),
             };
           });
 
@@ -199,16 +207,25 @@ export default function UserManagement() {
     };
   }, []);
 
-  const adminCount = users.filter((u) => u.role === 'ADMIN' || u.role === 'ATC').length;
-  const collectorCount = users.filter((u) => u.role === 'COLLECTOR').length;
+  const roleCounts = useMemo(() => {
+    const counts: Record<SystemRole, number> = {
+      SUPER_ADMIN: 0,
+      ADMIN: 0,
+      OPERATOR: 0,
+      COLLECTOR: 0,
+    };
+    for (const u of users) {
+      counts[u.role] = (counts[u.role] || 0) + 1;
+    }
+    return counts;
+  }, [users]);
 
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const name = `${u.firstName || ''} ${u.lastName || ''} ${u.username}`.toLowerCase();
 
       if (searchQuery && !name.includes(searchQuery.toLowerCase())) return false;
-      if (roleFilter === 'ADMIN' && u.role !== 'ADMIN' && u.role !== 'ATC') return false;
-      if (roleFilter === 'COLLECTOR' && u.role !== 'COLLECTOR') return false;
+      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (statusFilter !== 'ALL' && u.status !== statusFilter) return false;
 
       return true;
@@ -239,7 +256,7 @@ export default function UserManagement() {
       status: 'Active',
       accessLiveCameras: true,
       accessConfirmFod: true,
-      accessSystemSettings: newRole === 'ADMIN',
+      accessSystemSettings: isAdminOrAboveRole(newRole),
     };
 
     try {
@@ -366,7 +383,7 @@ export default function UserManagement() {
             User Management
           </h1>
           <p className={`text-xs mt-0.5 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
-            Manage collector and admin profiles
+            Manage Super Admin, Admin, Operator, and Collector profiles
           </p>
         </div>
 
@@ -443,7 +460,7 @@ export default function UserManagement() {
               </div>
 
               {/* Filter Pills */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setRoleFilter('ALL')}
@@ -460,37 +477,24 @@ export default function UserManagement() {
                   All ({users.length.toString().padStart(2, '0')})
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setRoleFilter('ADMIN')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                    roleFilter === 'ADMIN'
-                      ? isDark
-                        ? 'bg-[#31475D] border-[#5AA7EA] text-[#5AA7EA]'
-                        : 'bg-blue-50 border-blue-500 text-blue-600'
-                      : isDark
-                      ? 'bg-[#353A42] border-[#454B53] text-slate-300 hover:text-white'
-                      : 'bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Admins ({adminCount})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRoleFilter('COLLECTOR')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                    roleFilter === 'COLLECTOR'
-                      ? isDark
-                        ? 'bg-[#31475D] border-[#5AA7EA] text-[#5AA7EA]'
-                        : 'bg-blue-50 border-blue-500 text-blue-600'
-                      : isDark
-                      ? 'bg-[#353A42] border-[#454B53] text-slate-300 hover:text-white'
-                      : 'bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Collectors ({collectorCount.toString().padStart(2, '0')})
-                </button>
+                {SYSTEM_ROLES.map((roleKey) => (
+                  <button
+                    key={roleKey}
+                    type="button"
+                    onClick={() => setRoleFilter(roleKey)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                      roleFilter === roleKey
+                        ? isDark
+                          ? 'bg-[#31475D] border-[#5AA7EA] text-[#5AA7EA]'
+                          : 'bg-blue-50 border-blue-500 text-blue-600'
+                        : isDark
+                        ? 'bg-[#353A42] border-[#454B53] text-slate-300 hover:text-white'
+                        : 'bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {ROLE_LABELS[roleKey]} ({roleCounts[roleKey].toString().padStart(2, '0')})
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -571,14 +575,18 @@ export default function UserManagement() {
                       <td className="py-3 px-3">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
-                            u.role === 'ATC' || u.role === 'ADMIN'
+                            u.role === 'SUPER_ADMIN'
+                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+                              : u.role === 'ADMIN'
                               ? 'bg-[#31475D] text-[#5AA7EA] border-[#5AA7EA]/40'
+                              : u.role === 'OPERATOR'
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
                               : isDark
                               ? 'bg-[#353A42] text-slate-300 border-[#454B53]'
                               : 'bg-slate-100 text-slate-700 border-slate-300'
                           }`}
                         >
-                          {u.role === 'ATC' ? 'ATC' : u.role === 'ADMIN' ? 'Admin' : 'Collector'}
+                          {formatRoleLabel(u.role)}
                         </span>
                       </td>
 
@@ -764,16 +772,18 @@ export default function UserManagement() {
                   </label>
                   <select
                     value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as any)}
+                    onChange={(e) => setEditRole(e.target.value as SystemRole)}
                     className={`w-full px-3 py-1.5 rounded-lg text-xs font-medium border outline-none cursor-pointer transition ${
                       isDark
                         ? 'bg-[#353A42] border-[#454B53] text-slate-100 focus:border-[#5AA7EA]'
                         : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-500'
                     }`}
                   >
-                    <option value="COLLECTOR">Collector</option>
-                    <option value="ATC">ATC</option>
-                    <option value="ADMIN">Admin</option>
+                    {SYSTEM_ROLES.map((roleKey) => (
+                      <option key={roleKey} value={roleKey}>
+                        {ROLE_LABELS[roleKey]}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -920,7 +930,7 @@ export default function UserManagement() {
             }`}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold">Add New Operator</h3>
+              <h3 className="text-base font-bold">Add New User</h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
@@ -992,14 +1002,16 @@ export default function UserManagement() {
                   <label className="block font-medium mb-1">Role</label>
                   <select
                     value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as any)}
+                    onChange={(e) => setNewRole(e.target.value as SystemRole)}
                     className={`w-full px-3 py-2 rounded-lg border outline-none ${
                       isDark ? 'bg-[#353A42] border-[#454B53] text-white' : 'bg-slate-50 border-slate-300'
                     }`}
                   >
-                    <option value="COLLECTOR">Collector</option>
-                    <option value="ATC">ATC</option>
-                    <option value="ADMIN">Admin</option>
+                    {SYSTEM_ROLES.map((roleKey) => (
+                      <option key={roleKey} value={roleKey}>
+                        {ROLE_LABELS[roleKey]}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

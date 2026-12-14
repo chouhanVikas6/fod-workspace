@@ -54,6 +54,25 @@ fn method_not_allowed(method: &Method, allow: &str) -> Response {
         .into_response()
 }
 
+fn normalize_role_str(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_uppercase().replace([' ', '-'], "_").as_str() {
+        "SUPER_ADMIN" | "SUPERADMIN" => Some("SUPER_ADMIN"),
+        "ADMIN" => Some("ADMIN"),
+        "OPERATOR" => Some("OPERATOR"),
+        "COLLECTOR" => Some("COLLECTOR"),
+        _ => None,
+    }
+}
+
+fn role_to_str(role: Role) -> &'static str {
+    match role {
+        Role::SuperAdmin => "SUPER_ADMIN",
+        Role::Admin => "ADMIN",
+        Role::Operator => "OPERATOR",
+        Role::Collector => "COLLECTOR",
+    }
+}
+
 /// The `payload` object Node builds for the token + response body.
 /// NOTE: no password (never leaks), no dates — matches Node exactly.
 fn user_payload(u: &User) -> Value {
@@ -144,6 +163,16 @@ async fn login(
             .into_response();
     }
 
+    let label = {
+        let full = format!("{} {}", user.first_name.trim(), user.last_name.trim()).trim().to_string();
+        if !full.is_empty() {
+            full
+        } else {
+            user.username.clone()
+        }
+    };
+    *state.active_user_label.write().await = Some(label);
+
     let payload = user_payload(&user);
     match sign_token(&state, &payload) {
         Ok(token) => (
@@ -208,7 +237,24 @@ async fn me(
     ) {
         // Echo decoded claims verbatim (includes `iat`) — parity with
         // `return res.status(200).json({ user })`.
-        Ok(data) => (StatusCode::OK, Json(json!({ "user": data.claims }))).into_response(),
+        Ok(data) => {
+            if let Some(obj) = data.claims.as_object() {
+                let first = obj.get("firstName").and_then(Value::as_str).unwrap_or("").trim();
+                let last = obj.get("lastName").and_then(Value::as_str).unwrap_or("").trim();
+                let uname = obj
+                    .get("userName")
+                    .or_else(|| obj.get("username"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let full = format!("{first} {last}").trim().to_string();
+                let label = if !full.is_empty() { full } else { uname.to_string() };
+                if !label.is_empty() {
+                    *state.active_user_label.write().await = Some(label);
+                }
+            }
+            (StatusCode::OK, Json(json!({ "user": data.claims }))).into_response()
+        }
         Err(_) => (
             StatusCode::UNAUTHORIZED,
             Json(json!({ "error": "Invalid token" })),
@@ -232,17 +278,11 @@ async fn register(method: Method, State(state): State<AppState>, body: Bytes) ->
     // PARITY: `firstName || ''` / `lastName || ''`.
     let first_name = body.get("firstName").and_then(Value::as_str).unwrap_or("");
     let last_name = body.get("lastName").and_then(Value::as_str).unwrap_or("");
-    let role_str = body
+    let role = body
         .get("role")
         .and_then(Value::as_str)
-        .unwrap_or("GUEST")
-        .to_uppercase();
-    let role = match role_str.as_str() {
-        "ADMIN" => "ADMIN",
-        "COLLECTOR" => "COLLECTOR",
-        "DRIVER" => "DRIVER",
-        _ => "GUEST",
-    };
+        .and_then(normalize_role_str)
+        .unwrap_or("COLLECTOR");
     let is_active = body.get("isActive").and_then(Value::as_bool).unwrap_or(true);
 
     if user_name.is_empty() || password.is_empty() {
@@ -308,6 +348,16 @@ async fn register(method: Method, State(state): State<AppState>, body: Bytes) ->
                 .await;
         }
     });
+
+    let label = {
+        let full = format!("{} {}", user.first_name.trim(), user.last_name.trim()).trim().to_string();
+        if !full.is_empty() {
+            full
+        } else {
+            user.username.clone()
+        }
+    };
+    *state.active_user_label.write().await = Some(label);
 
     let payload = user_payload(&user);
     match sign_token(&state, &payload) {
@@ -418,22 +468,11 @@ async fn update_user_body(State(state): State<AppState>, body: Bytes) -> Respons
         .get("isActive")
         .and_then(Value::as_bool)
         .unwrap_or(user.is_active);
-    let role_str = body
+    let role = body
         .get("role")
         .and_then(Value::as_str)
-        .map(|s| s.to_uppercase());
-    let role = match role_str.as_deref() {
-        Some("ADMIN") => "ADMIN",
-        Some("COLLECTOR") => "COLLECTOR",
-        Some("DRIVER") => "DRIVER",
-        Some("GUEST") => "GUEST",
-        _ => match user.role {
-            Role::Admin => "ADMIN",
-            Role::Collector => "COLLECTOR",
-            Role::Guest => "GUEST",
-            Role::Driver => "DRIVER",
-        },
-    };
+        .and_then(normalize_role_str)
+        .unwrap_or_else(|| role_to_str(user.role));
 
     let password_hash = if let Some(new_pwd) = body
         .get("password")
@@ -452,7 +491,7 @@ async fn update_user_body(State(state): State<AppState>, body: Bytes) -> Respons
     let now = crate::services::now_naive();
     let updated = sqlx::query_as::<_, User>(
         r#"UPDATE "User"
-           SET "userName" = $1, "firstName" = $2, "lastName" = $3, "isActive" = $4, "role" = $5, "password" = $6, "dirty" = true, "updatedAt" = $8
+           SET "username" = $1, "firstName" = $2, "lastName" = $3, "isActive" = $4, "role" = $5, "password" = $6, "dirty" = true, "updatedAt" = $8
            WHERE "id" = $7
            RETURNING *"#,
     )
@@ -524,9 +563,9 @@ async fn delete_user_body(State(state): State<AppState>, body: Bytes) -> Respons
         }
     };
 
-    if user.role == Role::Admin {
+    if matches!(user.role, Role::SuperAdmin | Role::Admin) {
         let admin_count: Option<i64> = sqlx::query_scalar(
-            r#"SELECT COUNT(*) FROM "User" WHERE "role" = 'ADMIN'"#,
+            r#"SELECT COUNT(*) FROM "User" WHERE "role" IN ('SUPER_ADMIN', 'ADMIN')"#,
         )
         .fetch_one(&state.db)
         .await

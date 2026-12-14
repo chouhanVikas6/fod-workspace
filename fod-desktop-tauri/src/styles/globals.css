@@ -701,8 +701,27 @@ button:active {
   min-width: 80px;
   background-repeat: no-repeat;
   background-size: cover;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
+}
+
+.other-collector-icon {
+  position: absolute;
+  background-image: url("../assets/images/shape3.svg");
+  min-height: 72px;
+  min-width: 64px;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0.48;
+  filter: saturate(0.55) brightness(1.22);
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.map-marker-label-muted {
+  background: rgba(30, 41, 59, 0.62) !important;
+  color: rgba(241, 245, 249, 0.92) !important;
+  font-weight: 500 !important;
 }
 
 .map-marker-label {

@@ -342,6 +342,8 @@ const HealthBar = () => {
 
       <div className={dividerClass} />
 
+
+
       {/* TABLET */}
       <button
         type="button"

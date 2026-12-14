@@ -1550,10 +1550,10 @@ async fn connect_user_client(url: &str) -> Option<proto_defination::user::user_s
 
 pub async fn push_user_to_upstream(state: &AppState, user: &crate::models::User) -> bool {
     let role = match user.role {
+        crate::models::Role::SuperAdmin => proto_defination::user::UserRole::SuperAdmin as i32,
         crate::models::Role::Admin => proto_defination::user::UserRole::Admin as i32,
+        crate::models::Role::Operator => proto_defination::user::UserRole::Operator as i32,
         crate::models::Role::Collector => proto_defination::user::UserRole::Collector as i32,
-        crate::models::Role::Guest => proto_defination::user::UserRole::Guest as i32,
-        crate::models::Role::Driver => proto_defination::user::UserRole::Driver as i32,
     };
     let entity = proto_defination::user::UserEntity {
         id: user.id.clone(),

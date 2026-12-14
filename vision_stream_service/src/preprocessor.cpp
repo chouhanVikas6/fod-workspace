@@ -107,7 +107,9 @@ void Preprocessor::letterbox_single(const Frame& frame,
                 cv_type,
                 const_cast<uint8_t*>(frame.data->data()));
     cv::Mat bgr;
-    if (frame.meta.channels == 1) {
+    if (frame.meta.pixel_format == PixelFormat::BAYER_RG8) {
+        cv::cvtColor(src, bgr, cv::COLOR_BayerRG2BGR);
+    } else if (frame.meta.channels == 1) {
         cv::cvtColor(src, bgr, cv::COLOR_GRAY2BGR);
     } else {
         bgr = src;

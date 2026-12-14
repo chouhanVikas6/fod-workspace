@@ -1052,10 +1052,10 @@ impl Db {
         let role = match proto_defination::user::UserRole::try_from(u.role)
             .unwrap_or(proto_defination::user::UserRole::Collector)
         {
+            proto_defination::user::UserRole::SuperAdmin => UserRole::SuperAdmin,
             proto_defination::user::UserRole::Admin => UserRole::Admin,
+            proto_defination::user::UserRole::Operator => UserRole::Operator,
             proto_defination::user::UserRole::Collector => UserRole::Collector,
-            proto_defination::user::UserRole::Driver => UserRole::Driver,
-            proto_defination::user::UserRole::Guest => UserRole::Guest,
             _ => UserRole::Collector,
         };
         let created_at = if u.created_at_ms > 0 {

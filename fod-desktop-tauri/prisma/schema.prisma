@@ -88,10 +88,10 @@ model User {
 }
 
 enum Role {
+  SUPER_ADMIN
   ADMIN
-  GUEST
+  OPERATOR
   COLLECTOR
-  DRIVER
 }
 
 enum MissionStatus {

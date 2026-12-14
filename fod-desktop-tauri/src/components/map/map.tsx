@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from "react";
 import mapboxgl from 'mapbox-gl'; // eslint-disable-line import/no-webpack-loader-syntax
 import "mapbox-gl/dist/mapbox-gl.css";
 import SelfLocation from "./selfLocation";
+import OtherCollectorsLocation from "./otherCollectorsLocation";
 import FodMarkers from "./fodMarker";
 import MapControls from "./mapControl";
 import CarLocation from "./carLocation";
@@ -86,6 +87,7 @@ const Map = () => {
           <FodMarkers map={map} />
           <CoverageLayer map={map} />
           <SelfLocation map={map} />
+          <OtherCollectorsLocation map={map} />
           <CarLocation map={map} />
           <SelectedFodDistance map={map} />
           <SelectedLineDistance map={map} />

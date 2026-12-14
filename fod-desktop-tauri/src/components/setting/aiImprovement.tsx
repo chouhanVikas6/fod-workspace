@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { getCurrentUser } from "@/utils/auth";
+import { formatRoleLabel, isAdminOrAboveRole } from "@/utils/roles";
 import { toast } from "react-toastify";
 import {
   Lock,
@@ -111,7 +112,8 @@ const IMPROVE_STAGES = [
 export default function AiImprovement() {
   const isDark = useSelector((store: RootState) => store.theme.theme === "dark");
   const user = useMemo(() => (getCurrentUser() || {}) as any, []);
-  const isCollector = String(user?.role || "").toUpperCase() === "COLLECTOR";
+  const isRestrictedRole = !isAdminOrAboveRole(user?.role);
+  const roleLabel = formatRoleLabel(user?.role);
 
   const [samples, setSamples] = useState<AiSample[]>(INITIAL_SAMPLES);
   const [gatherSource, setGatherSource] = useState<string>(GATHER_SOURCES[0]);
@@ -150,7 +152,7 @@ export default function AiImprovement() {
 
   const mutedText = isDark ? "text-[#8E95A2]" : "text-slate-500";
 
-  if (isCollector) {
+  if (isRestrictedRole) {
     return (
       <div className="w-full h-full flex items-center justify-center p-6">
         <div className={`${cardClass} max-w-md w-full p-6 text-center space-y-3`}>
@@ -161,11 +163,11 @@ export default function AiImprovement() {
             AI Improvement Locked
           </h2>
           <p className={`text-xs leading-relaxed ${mutedText}`}>
-            Dataset curation, classification, and model improvement controls are restricted to Admin accounts.
+            Dataset curation, classification, and model improvement controls are restricted to Super Admin and Admin accounts.
           </p>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#D51F32]/15 text-[#D51F32] dark:text-rose-400">
             <Lock className="w-3 h-3" />
-            <span>Role: Collector (Read-only)</span>
+            <span>Role: {roleLabel} (Read-only)</span>
           </div>
         </div>
       </div>

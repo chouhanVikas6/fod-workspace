@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
 import { getCurrentUser } from '@/utils/auth';
+import { formatRoleLabel } from '@/utils/roles';
 import { toast } from 'react-toastify';
 import axiosClient from '@/utils/axios';
 
@@ -17,7 +18,7 @@ export default function Profile() {
     user.userName ||
     'Naman Zoid';
 
-  const roleName = String(user.role || 'Admin');
+  const roleName = formatRoleLabel(user.role);
 
   const userInitials = useMemo(() => {
     const parts = fullName.trim().split(/\s+/);

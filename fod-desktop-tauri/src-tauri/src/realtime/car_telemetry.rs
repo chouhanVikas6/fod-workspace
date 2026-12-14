@@ -2,7 +2,10 @@
 //! Replaces both the legacy Kafka consumer and the dead socket.io /client link.
 
 use proto_defination::bite::bite_service_client::BiteServiceClient;
-use proto_defination::bite::{BiteState, BiteStreamSubscription, GetBiteStateRequest};
+use proto_defination::bite::{
+    BiteState, BiteStreamSubscription, CollectorLocationEntry, GetBiteStateRequest,
+    ReportCollectorLocationRequest,
+};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tokio_stream::StreamExt;
@@ -58,6 +61,19 @@ pub fn spawn(state: AppState) {
                     loop {
                         tokio::select! {
                             _ = poll_interval.tick() => {
+                                // Report our live self RTK/GPS position so other connected clients can see us on the map.
+                                if let Some(self_entry) = build_self_collector_entry(&state).await {
+                                    let _ = tokio::time::timeout(
+                                        Duration::from_secs(2),
+                                        client.report_collector_location(Request::new(
+                                            ReportCollectorLocationRequest {
+                                                collector: Some(self_entry),
+                                            },
+                                        )),
+                                    )
+                                    .await;
+                                }
+
                                 let t0 = std::time::Instant::now();
                                 match tokio::time::timeout(Duration::from_secs(5), client.get_bite_state(Request::new(GetBiteStateRequest {}))).await {
                                     Ok(Ok(resp)) => {
@@ -209,4 +225,74 @@ async fn apply_bite_state(state: &AppState, bite: BiteState, ping_ms: u32) {
         }
     }
     h.available_communication = comms;
+
+    // 4. Live available collectors locations
+    h.self_collector_id = state.collector_id.as_ref().clone();
+    h.collectors = bite
+        .collectors
+        .into_iter()
+        .map(|c| {
+            json!({
+                "collectorId": c.collector_id,
+                "label": c.label,
+                "lat": c.lat,
+                "lon": c.lon,
+                "heading": c.heading,
+                "fix": if c.fix.is_empty() { "GPS" } else { &c.fix },
+                "sd": c.sd,
+                "updatedAtMs": c.updated_at_ms,
+            })
+        })
+        .collect();
+}
+
+async fn build_self_collector_entry(state: &AppState) -> Option<CollectorLocationEntry> {
+    let rtk = {
+        let h = state.health.read().await;
+        h.rtk_data.data.clone()
+    };
+    let lat = rtk.get("lat").and_then(Value::as_f64)?;
+    let lon = rtk.get("lon").and_then(Value::as_f64)?;
+    if !lat.is_finite()
+        || !lon.is_finite()
+        || (lat == 0.0 && lon == 0.0)
+        || !(-90.0..=90.0).contains(&lat)
+        || !(-180.0..=180.0).contains(&lon)
+    {
+        return None;
+    }
+    let heading = rtk
+        .get("heading")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+    let fix = rtk
+        .get("fix")
+        .and_then(Value::as_str)
+        .unwrap_or("GPS")
+        .to_string();
+    let sd = rtk
+        .get("sd")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+
+    let label = state
+        .active_user_label
+        .read()
+        .await
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| state.cfg.sys_id.clone());
+
+    Some(CollectorLocationEntry {
+        collector_id: state.collector_id.as_ref().clone(),
+        label,
+        lat,
+        lon,
+        heading,
+        fix,
+        sd,
+        updated_at_ms: chrono::Utc::now().timestamp_millis(),
+    })
 }

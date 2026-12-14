@@ -45,3 +45,7 @@ pub mod user {
 pub mod rtk {
     tonic::include_proto!("zoid.rtk");
 }
+
+pub mod camera_stream {
+    tonic::include_proto!("zoid.camera_stream");
+}

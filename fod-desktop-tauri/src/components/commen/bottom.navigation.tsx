@@ -3,11 +3,12 @@ import settingIcon from '@/assets/images/svg/setting.svg'
 import Image from 'next/image'
 import SettingIcon from '@/assets/images/svgr/setting'
 import { getCurrentUser } from '@/utils/auth'
+import { isAdminOrAboveRole } from '@/utils/roles'
 import { HiUsers } from 'react-icons/hi2'
 
 function BottomNavigation({selectedTab,setSelectedTab}) {
   const currentUser = useMemo(() => getCurrentUser(), []);
-  const isAdmin = String(currentUser?.role || '').toUpperCase() === 'ADMIN';
+  const isAdmin = isAdminOrAboveRole(currentUser?.role);
 
   return (
 <div className="fixed z-50 w-full h-16 max-w-sm -translate-x-1/2 bg-white border border-gray-200 rounded-full bottom-4 left-1/2">

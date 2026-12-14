@@ -5,8 +5,8 @@ enum UserRole {
     USER_ROLE_UNSPECIFIED = 0;
     ADMIN = 1;
     COLLECTOR = 2;
-    DRIVER = 3;
-    GUEST = 4;
+    OPERATOR = 3;
+    SUPER_ADMIN = 4;
 }
 
 message UserEntity {

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
 import axiosClient from '@/utils/axios';
@@ -17,6 +18,7 @@ import VideoComponent from '../camera-feed/video-feed';
 import CamPlay from '../commen/camera-play';
 import CamPause from '../commen/camera-pause';
 import { getCurrentUser } from '@/utils/auth';
+import { isAdminOrAboveRole, isOperatorOrCollectorRole, normalizeRole } from '@/utils/roles';
 
 type SettingTabKey =
   | 'general'
@@ -38,10 +40,10 @@ export default function Setting({ open, onClose }: SettingProps) {
   const theme = useSelector((store: RootState) => store.theme.theme);
   const isDark = theme === 'dark';
   const currentUser = getCurrentUser() as any;
-  const userRole = String(currentUser?.role || '').toUpperCase();
-  const isAdmin = userRole === 'ADMIN';
+  const userRole = normalizeRole(currentUser?.role);
+  const isAdmin = isAdminOrAboveRole(userRole);
   const isCollector = userRole === 'COLLECTOR';
-  const isAdminAreaDisabled = userRole === 'COLLECTOR' || userRole === 'OPERATOR';
+  const isAdminAreaDisabled = isOperatorOrCollectorRole(userRole);
 
   const [selectedTab, setSelectedTab] = useState<SettingTabKey>('general');
 
@@ -51,9 +53,121 @@ export default function Setting({ open, onClose }: SettingProps) {
   const [selectedCams, setSelectedCams] = useState<Set<number>>(new Set());
   const [isCommandLoading, setIsCommandLoading] = useState<boolean>(false);
 
+  // Plug-and-play Live Camera Preview Stream States (AI Core -> Car -> Desktop)
+  interface StreamCameraProvider {
+    cam_id: string;
+    node_id: string;
+    mime_type: string;
+    streaming: boolean;
+  }
+  const [carStreamConnected, setCarStreamConnected] = useState<boolean>(false);
+  const [carMissionActive, setCarMissionActive] = useState<boolean>(false);
+  const [availableStreamCams, setAvailableStreamCams] = useState<StreamCameraProvider[]>([]);
+  const [selectedStreamCamId, setSelectedStreamCamId] = useState<string>('');
+  const [isPreviewStreaming, setIsPreviewStreaming] = useState<boolean>(false);
+  const [isStreamBusy, setIsStreamBusy] = useState<boolean>(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
+
   const isMapOpen = useSelector((store: RootState) => store.MapReducer.isMapOpen);
   const currentLocation = useSelector((store: RootState) => store.SystemHealth.RtkData);
   const missionNumber = useSelector((store: RootState) => store.MissionState.missionNumber);
+  const isMissionRunningRedux = useSelector((store: RootState) => Boolean((store.MissionState as any)?.isMissionStarted || (store.MissionState as any)?.status === 'ACTIVE'));
+  const isMissionBlockingStream = carMissionActive || isMissionRunningRedux;
+
+  const stopLiveStream = useCallback(async (camId?: string) => {
+    setIsStreamBusy(true);
+    try {
+      await invoke('stop_camera_preview_stream', { camId: camId ?? (selectedStreamCamId || null) });
+    } catch {
+      // Ignore stop errors if Car disconnected
+    } finally {
+      setIsPreviewStreaming(false);
+      setIsStreamBusy(false);
+    }
+  }, [selectedStreamCamId]);
+
+  const startLiveStream = useCallback(async (camId: string) => {
+    if (!camId) {
+      toast.warning('Select a connected camera first');
+      return;
+    }
+    if (!carStreamConnected) {
+      toast.error('Car backend connection is required to stream');
+      return;
+    }
+    if (isMissionBlockingStream) {
+      toast.warning('Cannot start camera preview while a mission is active');
+      return;
+    }
+    setIsStreamBusy(true);
+    setStreamError(null);
+    try {
+      console.info('[CamerasTab] Invoking start_camera_preview_stream for', camId);
+      await invoke('start_camera_preview_stream', {
+        camId,
+        targetFps: 30,
+        maxBitrateKbps: 1200,
+      });
+      setSelectedStreamCamId(camId);
+      setIsPreviewStreaming(true);
+    } catch (err: any) {
+      const msg = typeof err === 'string' ? err : err?.message || 'Failed to start camera stream';
+      console.error('[CamerasTab] start_camera_preview_stream failed:', msg);
+      setStreamError(msg);
+      setIsPreviewStreaming(false);
+      toast.error(msg);
+    } finally {
+      setIsStreamBusy(false);
+    }
+  }, [carStreamConnected, isMissionBlockingStream]);
+
+  useEffect(() => {
+    if (!open || selectedTab !== 'cameras') {
+      if (isPreviewStreaming) {
+        stopLiveStream();
+      }
+      return;
+    }
+
+    let active = true;
+    const pollProviders = async () => {
+      try {
+        const res = await invoke<{
+          car_connected: boolean;
+          mission_active: boolean;
+          active_cam_id: string;
+          cameras: StreamCameraProvider[];
+        }>('list_camera_stream_providers');
+        if (!active) return;
+        setCarStreamConnected(Boolean(res?.car_connected));
+        setCarMissionActive(Boolean(res?.mission_active));
+        const cams = Array.isArray(res?.cameras) ? res.cameras : [];
+        setAvailableStreamCams(cams);
+        setSelectedStreamCamId((prev) => {
+          if (prev && cams.some((c) => c.cam_id === prev)) return prev;
+          return cams[0]?.cam_id || prev;
+        });
+        if ((!res?.car_connected || res?.mission_active) && isPreviewStreaming) {
+          setIsPreviewStreaming(false);
+          setStreamError(
+            res?.mission_active
+              ? 'Preview stopped automatically because a mission is active'
+              : 'Car backend disconnected'
+          );
+        }
+      } catch {
+        if (!active) return;
+        setCarStreamConnected(false);
+      }
+    };
+
+    pollProviders();
+    const timer = setInterval(pollProviders, 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [open, selectedTab, isPreviewStreaming, stopLiveStream]);
 
   const giveMeCameraName = (id: number): string | null => {
     let result: string | null = null;
@@ -502,22 +616,79 @@ export default function Setting({ open, onClose }: SettingProps) {
                 }`}
             >
               <div
-                className={`flex items-center justify-between px-4 py-2.5 border-b ${isDark ? 'bg-[#353A42] border-[#3E434C]' : 'bg-slate-50 border-slate-200'
+                className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b ${isDark ? 'bg-[#353A42] border-[#3E434C]' : 'bg-slate-50 border-slate-200'
                   }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <span
                     className={`text-sm font-semibold ${isDark ? 'text-white' : 'text-slate-900'
                       }`}
                   >
-                    Active Feed: Camera #{selectedCam}
+                    Live Camera Setup
                   </span>
                   <span className="px-2 py-0.5 rounded text-xs font-mono font-medium bg-[#5AA7EA]/20 text-[#5AA7EA] border border-[#5AA7EA]/30">
-                    {giveMeCameraName(selectedCam) || `CAM_${selectedCam}`}
+                    {selectedStreamCamId || giveMeCameraName(selectedCam) || `CAM_${selectedCam}`}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                      carStreamConnected
+                        ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                        : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    }`}
+                  >
+                    Car: {carStreamConnected ? 'Connected' : 'Disconnected'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                      isMissionBlockingStream
+                        ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                        : 'bg-slate-500/15 text-slate-400 border-slate-500/30'
+                    }`}
+                  >
+                    {isMissionBlockingStream ? 'Mission Active (Stream Locked)' : 'Idle (30 FPS Ready)'}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {!isPreviewStreaming ? (
+                    <button
+                      type="button"
+                      disabled={
+                        isStreamBusy ||
+                        !carStreamConnected ||
+                        isMissionBlockingStream ||
+                        !selectedStreamCamId
+                      }
+                      onClick={() => startLiveStream(selectedStreamCamId)}
+                      title={
+                        !carStreamConnected
+                          ? 'Car connection required'
+                          : isMissionBlockingStream
+                            ? 'Stop active mission to start camera stream'
+                            : !selectedStreamCamId
+                              ? 'No AI Core camera registered'
+                              : `Start 30 FPS H.264 stream for ${selectedStreamCamId}`
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-[#00B957] hover:bg-[#00a34d] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                      <span>{isStreamBusy ? 'Starting...' : 'Start Stream'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isStreamBusy}
+                      onClick={() => stopLiveStream()}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                        <rect x="6" y="6" width="12" height="12" rx="1" />
+                      </svg>
+                      <span>Stop Stream</span>
+                    </button>
+                  )}
                   <CamPlay selectedCam={selectedCam} />
                   <CamPause selectedCam={selectedCam} />
                 </div>
@@ -529,16 +700,91 @@ export default function Setting({ open, onClose }: SettingProps) {
                   className={`relative rounded-lg overflow-hidden border flex items-center justify-center min-h-[340px] max-h-[460px] ${isDark ? 'bg-[#22262B] border-[#383D44]' : 'bg-slate-900 border-slate-200'
                     }`}
                 >
-                  <VideoComponent currentLocation={currentLocation} selectedCam={selectedCam} />
+                  <VideoComponent
+                    currentLocation={currentLocation}
+                    selectedCam={selectedCam}
+                    activeStreamCamId={selectedStreamCamId || null}
+                    isStreaming={isPreviewStreaming}
+                    streamError={streamError}
+                    onStreamEnded={(reason) => {
+                      setIsPreviewStreaming(false);
+                      setStreamError(reason && reason !== 'stopped' ? reason : 'Stream ended by backend');
+                    }}
+                  />
                 </div>
 
-                {/* Single Camera Switcher Pills */}
+                {/* Plug-and-Play AI Core Registered Cameras */}
+                <div className="mt-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span
+                      className={`text-xs font-medium ${isDark ? 'text-[#9EA4B0]' : 'text-slate-500'
+                        }`}
+                    >
+                      AI Core Connected Cameras (1 Active Stream · 30 FPS VP8)
+                    </span>
+                    <span className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {availableStreamCams.length} registered
+                    </span>
+                  </div>
+
+                  {availableStreamCams.length === 0 ? (
+                    <div
+                      className={`text-xs px-3 py-2.5 rounded-lg border ${
+                        isDark
+                          ? 'bg-[#22262B] border-[#383D44] text-slate-400'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {carStreamConnected
+                        ? 'No AI Core camera instances connected yet. Start vision_stream_service to register Lucid cameras.'
+                        : 'Car backend is offline. Connect Car backend to discover AI Core cameras.'}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {availableStreamCams.map((cam) => {
+                        const isSelected = selectedStreamCamId === cam.cam_id;
+                        return (
+                          <button
+                            key={cam.cam_id}
+                            type="button"
+                            disabled={isStreamBusy}
+                            onClick={() => {
+                              setSelectedStreamCamId(cam.cam_id);
+                              if (isPreviewStreaming && !isMissionBlockingStream && carStreamConnected) {
+                                startLiveStream(cam.cam_id);
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer flex items-center gap-2 border ${
+                              isSelected
+                                ? 'bg-[#5AA7EA] text-white border-[#5AA7EA] shadow-xs'
+                                : isDark
+                                  ? 'bg-[#353A42] text-slate-200 hover:bg-[#41464E] border-[#454B53]'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                isPreviewStreaming && isSelected
+                                  ? 'bg-emerald-300 animate-pulse'
+                                  : 'bg-emerald-500/70'
+                              }`}
+                            />
+                            <span>{cam.cam_id}</span>
+                            <span className="text-[10px] opacity-75">({cam.node_id})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Legacy Single Camera Switcher Pills */}
                 <div className="mt-4">
                   <div
                     className={`text-xs font-medium mb-2 ${isDark ? 'text-[#9EA4B0]' : 'text-slate-500'
                       }`}
                   >
-                    Switch Active Camera
+                    Camera Index Selector (Commands)
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {Array.from({ length: 26 }).map((_, idx) => {

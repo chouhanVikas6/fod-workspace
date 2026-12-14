@@ -113,6 +113,14 @@ impl MissionControlServiceImpl {
         self.active_mission_id.load(Ordering::SeqCst)
     }
 
+    pub fn active_mission_id_handle(&self) -> Arc<AtomicI64> {
+        self.active_mission_id.clone()
+    }
+
+    pub fn subscribe_events(&self) -> broadcast::Receiver<MissionEvent> {
+        self.event_tx.subscribe()
+    }
+
     pub async fn terminate_active_mission(&self) -> Option<i64> {
         let current = self.active_mission_id.swap(0, Ordering::SeqCst);
         self.scan_status

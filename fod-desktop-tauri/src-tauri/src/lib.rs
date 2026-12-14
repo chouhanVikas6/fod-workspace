@@ -580,6 +580,311 @@ async fn pick_archive_open_path(app: tauri::AppHandle) -> Result<Option<String>,
     Ok(path.map(|fp| fp.to_string()))
 }
 
+static CAMERA_PREVIEW_TASK: std::sync::OnceLock<tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>> =
+    std::sync::OnceLock::new();
+static LAST_PREVIEW_INIT: std::sync::OnceLock<tokio::sync::Mutex<Option<Value>>> =
+    std::sync::OnceLock::new();
+
+fn camera_preview_slot() -> &'static tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>> {
+    CAMERA_PREVIEW_TASK.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+fn last_preview_init_slot() -> &'static tokio::sync::Mutex<Option<Value>> {
+    LAST_PREVIEW_INIT.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+#[tauri::command]
+async fn get_camera_preview_init() -> Result<Option<Value>, String> {
+    Ok(last_preview_init_slot().lock().await.clone())
+}
+
+#[tauri::command]
+async fn list_camera_stream_providers(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    use proto_defination::camera_stream::camera_stream_service_client::CameraStreamServiceClient;
+    use proto_defination::camera_stream::ListAvailableCamerasRequest;
+
+    let endpoint = state.cfg.car_backend_url.clone();
+    let connect_res = tokio::time::timeout(
+        std::time::Duration::from_millis(1500),
+        CameraStreamServiceClient::connect(endpoint),
+    )
+    .await;
+
+    let mut client = match connect_res {
+        Ok(Ok(c)) => c,
+        _ => {
+            return Ok(serde_json::json!({
+                "car_connected": false,
+                "mission_active": false,
+                "active_cam_id": "",
+                "cameras": []
+            }));
+        }
+    };
+
+    match tokio::time::timeout(
+        std::time::Duration::from_millis(2000),
+        client.list_available_cameras(ListAvailableCamerasRequest {}),
+    )
+    .await
+    {
+        Ok(Ok(resp)) => {
+            let inner = resp.into_inner();
+            let cams: Vec<Value> = inner
+                .cameras
+                .into_iter()
+                .map(|c| {
+                    serde_json::json!({
+                        "cam_id": c.cam_id,
+                        "node_id": c.node_id,
+                        "mime_type": c.mime_type,
+                        "streaming": c.streaming,
+                    })
+                })
+                .collect();
+            Ok(serde_json::json!({
+                "car_connected": true,
+                "mission_active": inner.mission_active,
+                "active_cam_id": inner.active_cam_id,
+                "cameras": cams,
+            }))
+        }
+        _ => Ok(serde_json::json!({
+            "car_connected": false,
+            "mission_active": false,
+            "active_cam_id": "",
+            "cameras": []
+        })),
+    }
+}
+
+#[tauri::command]
+async fn start_camera_preview_stream(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    cam_id: String,
+    target_fps: Option<u32>,
+    max_bitrate_kbps: Option<u32>,
+) -> Result<(), String> {
+    use base64::Engine as _;
+    use futures::StreamExt as _;
+    use proto_defination::camera_stream::camera_stream_service_client::CameraStreamServiceClient;
+    use proto_defination::camera_stream::WatchCameraRequest;
+    use tauri::Emitter as _;
+
+    // Abort any existing local preview task
+    {
+        let mut guard = camera_preview_slot().lock().await;
+        if let Some(handle) = guard.take() {
+            handle.abort();
+        }
+        *last_preview_init_slot().lock().await = None;
+    }
+
+    let endpoint = state.cfg.car_backend_url.clone();
+    tracing::info!(%cam_id, %endpoint, "Connecting to Car CameraStreamService::watch_camera");
+    let mut client = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        CameraStreamServiceClient::connect(endpoint),
+    )
+    .await
+    .map_err(|_| "Timed out connecting to Car backend".to_string())?
+    .map_err(|e| format!("Car backend unreachable: {e}"))?
+    .max_decoding_message_size(16 * 1024 * 1024);
+
+    let mut stream = client
+        .watch_camera(WatchCameraRequest {
+            cam_id: cam_id.clone(),
+            target_fps: target_fps.unwrap_or(30),
+            max_bitrate_kbps: max_bitrate_kbps.unwrap_or(1200),
+        })
+        .await
+        .map_err(|s| {
+            tracing::warn!(%cam_id, error = %s, "watch_camera RPC failed");
+            s.message().to_string()
+        })?
+        .into_inner();
+    tracing::info!(%cam_id, "watch_camera stream opened");
+
+    let cam_for_task = cam_id.clone();
+    let app_for_task = app.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        use std::io::{Read as _, Write as _};
+        use std::process::{Command, Stdio};
+
+        let mut child = match Command::new("gst-launch-1.0")
+            .args([
+                "-q",
+                "fdsrc",
+                "fd=0",
+                "!",
+                "matroskademux",
+                "!",
+                "vp8dec",
+                "!",
+                "videoconvert",
+                "!",
+                "jpegenc",
+                "quality=82",
+                "!",
+                "fdsink",
+                "fd=1",
+                "sync=false",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = app_for_task.emit(
+                    "camera-preview-ended",
+                    serde_json::json!({
+                        "cam_id": cam_for_task,
+                        "reason": format!("Failed to start local VP8 decoder: {e}"),
+                    }),
+                );
+                return;
+            }
+        };
+
+        let mut dec_stdin = child.stdin.take();
+        let dec_stdout = child.stdout.take();
+
+        let cam_for_reader = cam_for_task.clone();
+        let app_for_reader = app_for_task.clone();
+        let reader_thread = std::thread::spawn(move || {
+            let Some(mut out) = dec_stdout else {
+                return;
+            };
+            let mut accum: Vec<u8> = Vec::with_capacity(256 * 1024);
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                match out.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        accum.extend_from_slice(&buf[..n]);
+                        // Extract complete JPEG frames (FF D8 ... FF D9)
+                        loop {
+                            let Some(soi) = accum.windows(2).position(|w| w == [0xFF, 0xD8]) else {
+                                accum.clear();
+                                break;
+                            };
+                            if soi > 0 {
+                                accum.drain(..soi);
+                            }
+                            let Some(eoi_rel) =
+                                accum[2..].windows(2).position(|w| w == [0xFF, 0xD9])
+                            else {
+                                break;
+                            };
+                            let frame_end = 2 + eoi_rel + 2;
+                            let jpeg_bytes: Vec<u8> = accum.drain(..frame_end).collect();
+                            let b64 =
+                                base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
+                            let _ = app_for_reader.emit(
+                                "camera-preview-frame",
+                                serde_json::json!({
+                                    "cam_id": cam_for_reader,
+                                    "data_b64": b64,
+                                    "timestamp_ms": chrono::Utc::now().timestamp_millis(),
+                                }),
+                            );
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        let mut end_reason = "stopped".to_string();
+        let mut bytes_window: usize = 0;
+        let mut window_start = std::time::Instant::now();
+
+        while let Some(item) = stream.next().await {
+            match item {
+                Ok(chunk) => {
+                    bytes_window += chunk.data.len();
+                    let elapsed_ms = window_start.elapsed().as_millis();
+                    if elapsed_ms >= 1000 {
+                        let kbps = ((bytes_window * 8) as u128 / elapsed_ms.max(1)) as u64;
+                        let _ = app_for_task.emit(
+                            "camera-preview-stats",
+                            serde_json::json!({
+                                "cam_id": cam_for_task,
+                                "kbps": kbps,
+                            }),
+                        );
+                        bytes_window = 0;
+                        window_start = std::time::Instant::now();
+                    }
+                    if let Some(ref mut stdin) = dec_stdin {
+                        if stdin.write_all(&chunk.data).is_err() {
+                            end_reason = "Local decoder closed".to_string();
+                            break;
+                        }
+                    }
+                }
+                Err(status) => {
+                    end_reason = status.message().to_string();
+                    break;
+                }
+            }
+        }
+
+        drop(dec_stdin);
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = reader_thread.join();
+
+        tracing::info!(%cam_for_task, %end_reason, "camera preview stream ended");
+        let _ = app_for_task.emit(
+            "camera-preview-ended",
+            serde_json::json!({
+                "cam_id": cam_for_task,
+                "reason": end_reason,
+            }),
+        );
+    });
+
+    let mut guard = camera_preview_slot().lock().await;
+    *guard = Some(handle);
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_camera_preview_stream(
+    state: tauri::State<'_, AppState>,
+    cam_id: Option<String>,
+) -> Result<(), String> {
+    use proto_defination::camera_stream::camera_stream_service_client::CameraStreamServiceClient;
+    use proto_defination::camera_stream::StopCameraStreamRequest;
+
+    {
+        let mut guard = camera_preview_slot().lock().await;
+        if let Some(handle) = guard.take() {
+            handle.abort();
+        }
+    }
+
+    let endpoint = state.cfg.car_backend_url.clone();
+    if let Ok(Ok(mut client)) = tokio::time::timeout(
+        std::time::Duration::from_millis(1500),
+        CameraStreamServiceClient::connect(endpoint),
+    )
+    .await
+    {
+        let _ = client
+            .stop_camera_stream(StopCameraStreamRequest {
+                cam_id: cam_id.unwrap_or_default(),
+            })
+            .await;
+    }
+
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
 fn read_tablet_battery() -> Value {
     let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") else {
@@ -807,6 +1112,10 @@ pub fn run() {
             mag_reset_calibration,
             pick_archive_save_path,
             pick_archive_open_path,
+            list_camera_stream_providers,
+            get_camera_preview_init,
+            start_camera_preview_stream,
+            stop_camera_preview_stream,
         ])
         .setup(move |app| {
             app_state.set_app_handle(app.handle().clone());

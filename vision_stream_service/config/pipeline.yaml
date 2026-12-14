@@ -3,7 +3,7 @@
 service:
   producer_id: "fod-core-01"
   sysid: "car-01"
-  mock_camera_mode: true       # Set false on vehicle with real LUCID cameras
+  mock_camera_mode: false       # Set false on vehicle with real LUCID cameras
   health_log_interval_ms: 5000
 
 ring_buffer:

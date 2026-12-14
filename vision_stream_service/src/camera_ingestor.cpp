@@ -1,5 +1,6 @@
 #include "vision/camera_ingestor.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -96,6 +97,26 @@ std::shared_ptr<RingBuffer<Frame>> CameraIngestor::ring_buffer_for(
     return (it != rings_.end()) ? it->second : nullptr;
 }
 
+void CameraIngestor::set_preview_callback(PreviewCallback cb) {
+    std::lock_guard<std::mutex> lock(preview_cb_mu_);
+    preview_cb_ = std::move(cb);
+    has_preview_cb_.store(static_cast<bool>(preview_cb_), std::memory_order_release);
+}
+
+void CameraIngestor::notify_preview(const Frame& frame) {
+    if (!has_preview_cb_.load(std::memory_order_acquire)) {
+        return;
+    }
+    PreviewCallback cb;
+    {
+        std::lock_guard<std::mutex> lock(preview_cb_mu_);
+        cb = preview_cb_;
+    }
+    if (cb) {
+        cb(frame);
+    }
+}
+
 void CameraIngestor::run_mock_camera_loop(const CameraConfig& cam,
                                           std::shared_ptr<RingBuffer<Frame>> ring) {
     if (metrics_) {
@@ -139,6 +160,7 @@ void CameraIngestor::run_mock_camera_loop(const CameraConfig& cam,
         frame.meta.pixel_format = cam.pixel_format;
         frame.data = std::move(buf);
 
+        notify_preview(frame);
         const bool dropped = ring->push(std::move(frame));
         if (metrics_) {
             metrics_->record_frame_captured(cam.id);
@@ -157,90 +179,214 @@ void CameraIngestor::run_mock_camera_loop(const CameraConfig& cam,
 void CameraIngestor::run_arena_camera_loop(const CameraConfig& cam,
                                            std::shared_ptr<RingBuffer<Frame>> ring) {
 #ifdef VISION_HAS_ARENA_SDK
-    Arena::ISystem* pSystem = nullptr;
-    Arena::IDevice* pDevice = nullptr;
-    try {
-        pSystem = Arena::OpenSystem();
-        pSystem->UpdateDevices(1000);
-        auto devices = pSystem->GetDevices();
+    while (running_.load(std::memory_order_relaxed)) {
+        Arena::ISystem* pSystem = nullptr;
+        Arena::IDevice* pDevice = nullptr;
+        try {
+            pSystem = Arena::OpenSystem();
+            pSystem->UpdateDevices(1000);
+            auto devices = pSystem->GetDevices();
 
-        for (const auto& info : devices) {
-            if (info.IpAddressStr().c_str() == cam.ip ||
-                info.SerialNumber().c_str() == cam.serial) {
-                pDevice = pSystem->CreateDevice(info);
-                break;
+            for (auto& info : devices) {
+                const std::string dev_ip = info.IpAddressStr().c_str();
+                const std::string dev_serial = info.SerialNumber().c_str();
+                if ((!cam.ip.empty() && dev_ip == cam.ip) ||
+                    (!cam.serial.empty() && dev_serial == cam.serial)) {
+                    pDevice = pSystem->CreateDevice(info);
+                    std::cout << "[CameraIngestor] Opened LUCID " << cam.id
+                              << " (model=" << info.ModelName().c_str()
+                              << ", serial=" << dev_serial
+                              << ", ip=" << dev_ip << ")\n";
+                    break;
+                }
             }
-        }
 
-        if (!pDevice) {
-            std::cerr << "[CameraIngestor] LUCID camera not found: " << cam.id
-                      << " (" << cam.ip << ")\n";
-            Arena::CloseSystem(pSystem);
-            return;
-        }
-
-        auto* nodeMap = pDevice->GetNodeMap();
-        Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "PixelFormat", "BGR8");
-        Arena::SetNodeValue<int64_t>(nodeMap, "GevSCPSPacketSize", cam.packet_size);
-        if (ptp_cfg_.enabled) {
-            Arena::SetNodeValue<bool>(nodeMap, "PtpEnable", true);
-        }
-        Arena::SetNodeValue<GenICam::gcstring>(
-            pDevice->GetTLStreamNodeMap(), "StreamBufferHandlingMode", "NewestOnly");
-
-        pDevice->StartStream();
-        if (metrics_) {
-            metrics_->set_camera_connected(cam.id, true);
-        }
-
-        uint64_t seq = 0;
-        while (running_.load(std::memory_order_relaxed)) {
-            Arena::IImage* pImage = pDevice->GetImage(1000);
-            if (!pImage || pImage->IsIncomplete()) {
-                if (pImage) {
-                    pDevice->RequeueBuffer(pImage);
+            if (!pDevice) {
+                std::cerr << "[CameraIngestor] LUCID camera not found or busy: " << cam.id
+                          << " (serial=" << cam.serial << ", ip=" << cam.ip
+                          << "); retrying in 2s...\n";
+                Arena::CloseSystem(pSystem);
+                for (int i = 0; i < 20 && running_.load(std::memory_order_relaxed); ++i) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 }
                 continue;
             }
 
-            const size_t size = pImage->GetSizeFilled();
-            auto buf = std::make_shared<std::vector<uint8_t>>(size);
-            std::memcpy(buf->data(), pImage->GetData(), size);
+            auto* nodeMap = pDevice->GetNodeMap();
+            // Reset camera parameters to factory defaults before applying config
+            try {
+                Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "UserSetSelector", "Default");
+                Arena::ExecuteNode(nodeMap, "UserSetLoad");
+            } catch (...) {}
 
-            Frame frame;
-            frame.meta.cam_id = cam.id;
-            frame.meta.frame_id = ++seq;
-            frame.meta.ptp_timestamp_ns = static_cast<int64_t>(pImage->GetTimestampNs());
-            frame.meta.ingest_timestamp_ns = now_steady_ns();
-            frame.meta.width = static_cast<uint32_t>(pImage->GetWidth());
-            frame.meta.height = static_cast<uint32_t>(pImage->GetHeight());
-            frame.meta.channels = 3;
-            frame.meta.stride_bytes = frame.meta.width * 3;
-            frame.meta.pixel_format = PixelFormat::BGR8;
-            frame.data = std::move(buf);
+            // Use 2x2 decimation when available (preserves Bayer color while reducing bandwidth 4x)
+            try {
+                Arena::SetNodeValue<int64_t>(nodeMap, "DecimationHorizontal", 2);
+                Arena::SetNodeValue<int64_t>(nodeMap, "DecimationVertical", 2);
+            } catch (...) {}
 
-            pDevice->RequeueBuffer(pImage);
-
-            const bool dropped = ring->push(std::move(frame));
-            if (metrics_) {
-                metrics_->record_frame_captured(cam.id);
-                if (dropped) {
-                    metrics_->record_frame_dropped(cam.id);
+            // Prefer BayerRG8 (1 byte/px = 3x lower GigE bandwidth than BGR8)
+            PixelFormat active_pf = PixelFormat::BAYER_RG8;
+            uint32_t active_channels = 1;
+            try {
+                Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "PixelFormat", "BayerRG8");
+            } catch (...) {
+                try {
+                    Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "PixelFormat", "BGR8");
+                    active_pf = PixelFormat::BGR8;
+                    active_channels = 3;
+                } catch (...) {
+                    const std::string cur_pf =
+                        Arena::GetNodeValue<GenICam::gcstring>(nodeMap, "PixelFormat").c_str();
+                    if (cur_pf == "BGR8") {
+                        active_pf = PixelFormat::BGR8;
+                        active_channels = 3;
+                    } else if (cur_pf == "RGB8") {
+                        active_pf = PixelFormat::RGB8;
+                        active_channels = 3;
+                    } else if (cur_pf == "Mono8") {
+                        active_pf = PixelFormat::MONO8;
+                        active_channels = 1;
+                    }
                 }
             }
-        }
 
-        pDevice->StopStream();
-        pSystem->DestroyDevice(pDevice);
-        Arena::CloseSystem(pSystem);
-    } catch (const std::exception& ex) {
-        std::cerr << "[CameraIngestor] Arena SDK error on " << cam.id
-                  << ": " << ex.what() << "\n";
-        if (pDevice && pSystem) {
+            try {
+                Arena::SetNodeValue<bool>(nodeMap, "AcquisitionFrameRateEnable", true);
+                Arena::SetNodeValue<double>(nodeMap, "AcquisitionFrameRate",
+                                            cam.fps > 1.0 ? std::min(cam.fps, 30.0) : 15.0);
+            } catch (...) {}
+            try {
+                Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "ExposureAuto", "Continuous");
+            } catch (...) {}
+            try {
+                Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "GainAuto", "Continuous");
+            } catch (...) {}
+            try {
+                Arena::SetNodeValue<GenICam::gcstring>(nodeMap, "BalanceWhiteAuto", "Continuous");
+            } catch (...) {}
+
+            auto* tlStreamMap = pDevice->GetTLStreamNodeMap();
+            try {
+                Arena::SetNodeValue<bool>(tlStreamMap, "StreamAutoNegotiatePacketSize", true);
+            } catch (...) {
+                try {
+                    Arena::SetNodeValue<int64_t>(nodeMap, "GevSCPSPacketSize", 1500);
+                } catch (...) {}
+            }
+            try {
+                Arena::SetNodeValue<bool>(tlStreamMap, "StreamPacketResendEnable", true);
+            } catch (...) {}
+            if (ptp_cfg_.enabled) {
+                try {
+                    Arena::SetNodeValue<bool>(nodeMap, "PtpEnable", true);
+                } catch (...) {}
+            }
+            Arena::SetNodeValue<GenICam::gcstring>(
+                tlStreamMap, "StreamBufferHandlingMode", "NewestOnly");
+
+            pDevice->StartStream();
+            if (metrics_) {
+                metrics_->set_camera_connected(cam.id, true);
+            }
+            std::cout << "[CameraIngestor] Streaming started on " << cam.id
+                      << " (pf=" << (active_pf == PixelFormat::BAYER_RG8 ? "BayerRG8"
+                                     : active_pf == PixelFormat::BGR8 ? "BGR8"
+                                     : active_pf == PixelFormat::RGB8 ? "RGB8" : "Mono8")
+                      << ")\n";
+
+            uint64_t seq = 0;
+            uint64_t incomplete_count = 0;
+            auto last_warn = std::chrono::steady_clock::now();
+            while (running_.load(std::memory_order_relaxed)) {
+                Arena::IImage* pImage = nullptr;
+                try {
+                    pImage = pDevice->GetImage(1000);
+                } catch (const GenICam::TimeoutException&) {
+                    continue;
+                }
+                if (!pImage) {
+                    continue;
+                }
+
+                const bool incomplete = pImage->IsIncomplete();
+                const uint32_t w = static_cast<uint32_t>(pImage->GetWidth());
+                const uint32_t h = static_cast<uint32_t>(pImage->GetHeight());
+                const size_t expected_size = static_cast<size_t>(w) * h * active_channels;
+                const size_t filled_size = pImage->GetSizeFilled();
+
+                if (incomplete) {
+                    ++incomplete_count;
+                    if (std::chrono::steady_clock::now() - last_warn >= std::chrono::seconds(3)) {
+                        std::cerr << "[CameraIngestor] " << cam.id << " incomplete frames="
+                                  << incomplete_count << " (filled=" << filled_size
+                                  << "/" << expected_size << ")\n";
+                        last_warn = std::chrono::steady_clock::now();
+                    }
+                }
+
+                if (w == 0 || h == 0 || filled_size == 0) {
+                    pDevice->RequeueBuffer(pImage);
+                    continue;
+                }
+
+                auto buf = std::make_shared<std::vector<uint8_t>>(expected_size, 0);
+                std::memcpy(buf->data(), pImage->GetData(), std::min(filled_size, expected_size));
+
+                Frame frame;
+                frame.meta.cam_id = cam.id;
+                frame.meta.frame_id = ++seq;
+                frame.meta.ptp_timestamp_ns = static_cast<int64_t>(pImage->GetTimestampNs());
+                frame.meta.ingest_timestamp_ns = now_steady_ns();
+                frame.meta.width = w;
+                frame.meta.height = h;
+                frame.meta.channels = active_channels;
+                frame.meta.stride_bytes = w * active_channels;
+                frame.meta.pixel_format = active_pf;
+                frame.data = std::move(buf);
+
+                pDevice->RequeueBuffer(pImage);
+
+                if (!incomplete) {
+                    notify_preview(frame);
+                    const bool dropped = ring->push(std::move(frame));
+                    if (metrics_) {
+                        metrics_->record_frame_captured(cam.id);
+                        if (dropped) {
+                            metrics_->record_frame_dropped(cam.id);
+                        }
+                    }
+                }
+            }
+
+            pDevice->StopStream();
             pSystem->DestroyDevice(pDevice);
-        }
-        if (pSystem) {
             Arena::CloseSystem(pSystem);
+            break;
+        } catch (const GenICam::GenericException& ex) {
+            std::cerr << "[CameraIngestor] Arena GenICam error on " << cam.id
+                      << ": " << ex.what() << " (retrying in 2s)\n";
+            if (pDevice && pSystem) {
+                try { pSystem->DestroyDevice(pDevice); } catch (...) {}
+            }
+            if (pSystem) {
+                try { Arena::CloseSystem(pSystem); } catch (...) {}
+            }
+            for (int i = 0; i < 20 && running_.load(std::memory_order_relaxed); ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        } catch (const std::exception& ex) {
+            std::cerr << "[CameraIngestor] Arena SDK error on " << cam.id
+                      << ": " << ex.what() << " (retrying in 2s)\n";
+            if (pDevice && pSystem) {
+                try { pSystem->DestroyDevice(pDevice); } catch (...) {}
+            }
+            if (pSystem) {
+                try { Arena::CloseSystem(pSystem); } catch (...) {}
+            }
+            for (int i = 0; i < 20 && running_.load(std::memory_order_relaxed); ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
         }
     }
 #else

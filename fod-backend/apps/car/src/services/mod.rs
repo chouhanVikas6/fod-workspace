@@ -1,4 +1,5 @@
 pub mod bite;
+pub mod camera_stream;
 pub mod cleared_fod;
 pub mod fod;
 pub mod fod_group;
@@ -10,6 +11,9 @@ pub mod replication;
 pub mod user;
 
 pub use bite::BiteServiceImpl;
+pub use camera_stream::{
+    CameraStreamBroker, CameraStreamServiceImpl, spawn_tcp_provider_listener,
+};
 pub use cleared_fod::ClearedFodServiceImpl;
 pub use fod::FodServiceImpl;
 pub use fod_group::FodGroupServiceImpl;

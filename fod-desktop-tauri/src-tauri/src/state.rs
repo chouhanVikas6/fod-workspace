@@ -26,19 +26,29 @@ pub struct AppState {
     pub mag_control: Arc<crate::magnetometer_reader::MagnetometerControl>,
     /// Random boot token exposed via /healthz.
     pub started_by: Arc<String>,
+    /// Stable collector identifier for this running desktop client instance.
+    pub collector_id: Arc<String>,
+    /// Display label of the currently authenticated user (for collector map markers).
+    pub active_user_label: Arc<RwLock<Option<String>>>,
 }
 
 impl AppState {
     pub fn new(cfg: Arc<crate::config::Config>, db: sqlx::SqlitePool) -> Self {
+        let boot_token = uuid::Uuid::new_v4().simple().to_string();
+        let collector_id = format!("{}-{}", cfg.sys_id, &boot_token[..8]);
+        let mut health = SystemHealthStat::default();
+        health.self_collector_id = collector_id.clone();
         Self {
             cfg,
             db,
             http: reqwest::Client::new(),
-            health: Arc::new(RwLock::new(SystemHealthStat::default())),
+            health: Arc::new(RwLock::new(health)),
             app_handle: Arc::new(OnceLock::new()),
             retrive_subs: Arc::new(Mutex::new(HashMap::new())),
             mag_control: Arc::new(crate::magnetometer_reader::MagnetometerControl::new()),
-            started_by: Arc::new(uuid::Uuid::new_v4().simple().to_string()),
+            started_by: Arc::new(boot_token),
+            collector_id: Arc::new(collector_id),
+            active_user_label: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -107,6 +117,9 @@ pub struct SystemHealthStat {
     /// type == "car" seen within the window (filterRecentCommunications).
     #[serde(rename = "availableCommunication")]
     pub available_communication: Vec<Value>,
+    pub collectors: Vec<Value>,
+    #[serde(rename = "selfCollectorId")]
+    pub self_collector_id: String,
     pub camera: Value,
 }
 
@@ -145,6 +158,8 @@ impl Default for SystemHealthStat {
                 connected: false,
             },
             available_communication: Vec::new(),
+            collectors: Vec::new(),
+            self_collector_id: String::new(),
             camera: json!({}),
         }
     }

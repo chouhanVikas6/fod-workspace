@@ -25,6 +25,7 @@ import MissionReport from "@/components/mission/missionReport";
 import Setting from "@/components/setting/setting";
 import ErrorBoundary from "@/components/commen/ErrorBoundary";
 import { Auth } from "@/utils/auth";
+import { isOperatorOrCollectorRole, normalizeRole } from "@/utils/roles";
 
 const MissionControl = () => {
   // Real-time channel to the internal GUI socket server (fod alerts,
@@ -34,17 +35,16 @@ const MissionControl = () => {
   const [tab, setTab] = useState("dashboard");
   const [isPreMissionSetupOpen, setIsPreMissionSetupOpen] = useState(false);
   const [userRole, setUserRole] = useState<string>(() =>
-    String(Auth.getCurrentUser()?.role ?? "").toUpperCase()
+    normalizeRole(Auth.getCurrentUser()?.role)
   );
-  const isCollectorOrOperator =
-    userRole === "COLLECTOR" || userRole === "OPERATOR";
+  const isCollectorOrOperator = isOperatorOrCollectorRole(userRole);
 
   useEffect(() => {
     let mounted = true;
     Auth.fetchCurrentUser()
       .then((u) => {
         if (mounted && u?.role) {
-          setUserRole(String(u.role).toUpperCase());
+          setUserRole(normalizeRole(u.role));
         }
       })
       .catch(() => {});

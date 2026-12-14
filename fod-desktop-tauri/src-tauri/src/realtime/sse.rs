@@ -230,10 +230,30 @@ pub(crate) async fn fetch_bite_state(state: &AppState, url: &str) -> Option<Valu
                 },
                 "updatedAt": chrono::Utc::now().to_rfc3339(),
             });
-            let (rtk, mag) = {
+            let (rtk, mag, self_collector_id) = {
                 let h = state.health.read().await;
-                (h.rtk_data.clone(), h.magnetometer.clone())
+                (
+                    h.rtk_data.clone(),
+                    h.magnetometer.clone(),
+                    state.collector_id.as_ref().clone(),
+                )
             };
+            let collectors_val: Vec<Value> = b
+                .collectors
+                .into_iter()
+                .map(|c| {
+                    json!({
+                        "collectorId": c.collector_id,
+                        "label": c.label,
+                        "lat": c.lat,
+                        "lon": c.lon,
+                        "heading": c.heading,
+                        "fix": if c.fix.is_empty() { "GPS" } else { &c.fix },
+                        "sd": c.sd,
+                        "updatedAtMs": c.updated_at_ms,
+                    })
+                })
+                .collect();
             return Some(json!({
                 "timestamp": b.timestamp,
                 "primaryGps": b.primary_gps.map(|g| json!({
@@ -258,6 +278,8 @@ pub(crate) async fn fetch_bite_state(state: &AppState, url: &str) -> Option<Valu
                 "atc_health": atc_health_val,
                 "RtkData": rtk,
                 "magnetometer": mag,
+                "collectors": collectors_val,
+                "selfCollectorId": self_collector_id,
             }));
         }
     }

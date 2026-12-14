@@ -3,6 +3,7 @@
 #include "vision/inference_engine.hpp"
 #include "vision/metrics.hpp"
 #include "vision/preprocessor.hpp"
+#include "vision/preview_streamer.hpp"
 #include "vision/spatial_localizer.hpp"
 #include "vision/types.hpp"
 
@@ -206,6 +207,22 @@ int main(int argc, char** argv) {
         pipeline_cfg.max_range_m, pipeline_cfg.default_vehicle_pose);
     vision::GrpcStreamer streamer(pipeline_cfg, metrics);
 
+    // Plug-and-play live camera preview provider (connects to Car backend TCP bridge)
+    std::vector<std::string> enabled_cam_ids;
+    for (const auto& c : cameras) {
+        if (c.enabled) {
+            enabled_cam_ids.push_back(c.id);
+        }
+    }
+    const char* car_stream_env = std::getenv("CAR_CAMERA_STREAM_ADDR");
+    const std::string car_stream_addr =
+        (car_stream_env && *car_stream_env) ? std::string(car_stream_env) : "127.0.0.1:50056";
+    vision::PreviewStreamer preview_streamer(
+        pipeline_cfg.producer_id, std::move(enabled_cam_ids), car_stream_addr);
+    ingestor.set_preview_callback([&preview_streamer](const vision::Frame& f) {
+        preview_streamer.on_frame(f);
+    });
+
     if (!inference.initialize()) {
         std::cerr << "[Main] Failed to initialize InferenceEngine\n";
         return 1;
@@ -214,6 +231,7 @@ int main(int argc, char** argv) {
         std::cerr << "[Main] Failed to start GrpcStreamer\n";
         return 1;
     }
+    preview_streamer.start();
     if (!ingestor.start()) {
         std::cerr << "[Main] Failed to start CameraIngestor\n";
         return 1;
@@ -333,6 +351,8 @@ int main(int argc, char** argv) {
     }
 
     g_shutdown_requested.store(true);
+    ingestor.set_preview_callback(nullptr);
+    preview_streamer.stop();
     ingestor.stop();
     streamer.stop();
     if (health_thread.joinable()) {

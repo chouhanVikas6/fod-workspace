@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axiosClient from '@/utils/axios';
 import { Auth } from '@/utils/auth';
+import { formatRoleLabel } from '@/utils/roles';
 import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '@/hooks/useTranslations';
 import Zoid_logo from '@/assets/images/zoid_logo.png';
@@ -82,7 +83,7 @@ export default function Login() {
 
       await Auth.login(res.data.token, res.data.user);
       const role = res.data?.user?.role || Auth.getCurrentUser()?.role;
-      toast.success(role ? `You logged in as ${role}` : 'You logged in successfully');
+      toast.success(role ? `You logged in as ${formatRoleLabel(role)}` : 'You logged in successfully');
       setToken(res.data.token);
     } catch (err: any) {
       const message =

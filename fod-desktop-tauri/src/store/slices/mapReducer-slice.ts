@@ -7,6 +7,7 @@ interface CollectorLocation {
 
 export interface MapLayerVisibility {
   showCollectors: boolean;
+  showOtherCollectors: boolean;
   showVehicle: boolean;
   showCoverage: boolean;
   showLabels: boolean;
@@ -25,6 +26,7 @@ const initialState: MissionControlStateType = {
   collector_location: { coord: [28.510936, 77.373276], heading: 0 },
   mapVisibility: {
     showCollectors: true,
+    showOtherCollectors: true,
     showVehicle: true,
     showCoverage: true,
     showLabels: true,

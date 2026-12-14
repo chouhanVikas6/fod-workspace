@@ -1,4 +1,5 @@
 use proto_defination::bite::bite_service_server::BiteServiceServer;
+use proto_defination::camera_stream::camera_stream_service_server::CameraStreamServiceServer;
 use proto_defination::cleared_fod::cleared_fod_service_server::ClearedFodServiceServer;
 use proto_defination::fod::fod_service_server::FodServiceServer;
 use proto_defination::fod_group::fod_group_service_server::FodGroupServiceServer;
@@ -20,9 +21,10 @@ mod services;
 
 use coverage_merger::CoverageMerger;
 use services::{
-    BiteServiceImpl, ClearedFodServiceImpl, FodGroupServiceImpl, FodServiceImpl, ImageServiceImpl,
-    IngestServiceImpl, MissionControlServiceImpl, MissionServiceImpl, ReplicationServiceImpl,
-    UserServiceImpl,
+    BiteServiceImpl, CameraStreamBroker, CameraStreamServiceImpl, ClearedFodServiceImpl,
+    FodGroupServiceImpl, FodServiceImpl, ImageServiceImpl, IngestServiceImpl,
+    MissionControlServiceImpl, MissionServiceImpl, ReplicationServiceImpl, UserServiceImpl,
+    spawn_tcp_provider_listener,
 };
 use zoid_bite::BiteAggregator;
 use zoid_db::Db;
@@ -184,6 +186,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let user_svc = UserServiceImpl::new(db.clone(), change_tx.clone());
 
+    // Plug-and-play live camera stream broker (AI Core providers -> Car -> Desktop)
+    let cam_broker = CameraStreamBroker::new(db.clone(), mission_ctrl_svc.active_mission_id_handle());
+    let cam_stream_svc = CameraStreamServiceImpl::new(cam_broker.clone());
+    let cam_tcp_bind: SocketAddr = std::env::var("CAMERA_STREAM_TCP_BIND")
+        .unwrap_or_else(|_| "0.0.0.0:50056".to_string())
+        .parse()
+        .unwrap_or_else(|_| "0.0.0.0:50056".parse().unwrap());
+    let cam_tcp_task = spawn_tcp_provider_listener(
+        cam_broker.clone(),
+        cam_tcp_bind,
+        shutdown_tx.subscribe(),
+    );
+    let cam_mission_guard_task = {
+        let broker = cam_broker.clone();
+        let mut mission_events = mission_ctrl_svc.subscribe_events();
+        tokio::spawn(async move {
+            while let Ok(_evt) = mission_events.recv().await {
+                if broker.is_mission_active().await {
+                    let _ = broker.stop_active_stream(None).await;
+                }
+            }
+        })
+    };
+
     // Health Reporting
     let (mut health_reporter, health_service) = tonic_health::server::health_reporter();
     health_reporter
@@ -215,6 +241,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await;
     health_reporter
         .set_serving::<UserServiceServer<UserServiceImpl>>()
+        .await;
+    health_reporter
+        .set_serving::<CameraStreamServiceServer<CameraStreamServiceImpl>>()
         .await;
 
     tracing::info!(
@@ -263,6 +292,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .max_encoding_message_size(32 * 1024 * 1024),
         )
         .add_service(UserServiceServer::new(user_svc))
+        .add_service(
+            CameraStreamServiceServer::new(cam_stream_svc)
+                .max_decoding_message_size(16 * 1024 * 1024)
+                .max_encoding_message_size(16 * 1024 * 1024),
+        )
         .serve_with_shutdown(addr, async move {
             grpc_core::recv_shutdown(&mut shutdown_rx_server).await;
         });
@@ -276,6 +310,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await;
 
     timer_task.abort();
+    cam_tcp_task.abort();
+    cam_mission_guard_task.abort();
+    let _ = cam_broker.stop_active_stream(None).await;
     if let Some(handle) = rtk_rover_handle {
         handle.shutdown(std::time::Duration::from_secs(2)).await;
     }

@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package zoid.camera_stream;
+
+// Plug-and-play live camera preview streaming service.
+//
+// Architecture:
+//   AI Core / Camera Provider  --(ConnectProvider or TCP bridge)-->  Car Backend (Broker)
+//   Desktop GUI / Client       --(WatchCamera / ListAvailable)-->    Car Backend (Broker)
+//
+// Car enforces:
+//   - Only 1 active camera stream at a time
+//   - Only allowed when no mission is active (auto-stops when a mission starts)
+service CameraStreamService {
+  // Bidirectional plug-and-play provider channel:
+  // AI Core registers the cam_ids it owns, receives START/STOP commands from Car,
+  // and pushes encoded video chunks only while active.
+  rpc ConnectProvider(stream ProviderMessage) returns (stream StreamCommand);
+
+  // Returns all cameras currently registered by connected AI Core instances,
+  // plus active-mission and active-stream status.
+  rpc ListAvailableCameras(ListAvailableCamerasRequest) returns (ListAvailableCamerasResponse);
+
+  // Opens a live video stream for 1 camera. Fails with FAILED_PRECONDITION if a
+  // mission is active, or NOT_FOUND if no connected AI Core owns that cam_id.
+  rpc WatchCamera(WatchCameraRequest) returns (stream VideoChunk);
+
+  // Explicitly stops any currently active camera preview stream.
+  rpc StopCameraStream(StopCameraStreamRequest) returns (StopCameraStreamResponse);
+}
+
+message ProviderMessage {
+  oneof payload {
+    ProviderRegister register = 1;
+    VideoChunk chunk = 2;
+  }
+}
+
+message ProviderRegister {
+  string node_id = 1;
+  repeated string cam_ids = 2;
+  string mime_type = 3; // e.g. video/mp4; codecs="avc1.42E01E"
+}
+
+message StreamCommand {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    START = 1;
+    STOP = 2;
+  }
+  Action action = 1;
+  string cam_id = 2;
+  uint32 target_fps = 3;
+  uint32 max_bitrate_kbps = 4;
+}
+
+message VideoChunk {
+  string cam_id = 1;
+  string mime_type = 2; // e.g. video/mp4; codecs="avc1.42E01E"
+  bool is_init = 3;     // true for fMP4 ftyp+moov initialization segment
+  bool is_keyframe = 4;
+  int64 timestamp_ms = 5;
+  bytes data = 6;
+}
+
+message ListAvailableCamerasRequest {}
+
+message CameraProviderInfo {
+  string cam_id = 1;
+  string node_id = 2;
+  string mime_type = 3;
+  bool streaming = 4;
+}
+
+message ListAvailableCamerasResponse {
+  repeated CameraProviderInfo cameras = 1;
+  bool mission_active = 2;
+  string active_cam_id = 3; // empty if no stream is currently active
+}
+
+message WatchCameraRequest {
+  string cam_id = 1;
+  uint32 target_fps = 2;       // default 30
+  uint32 max_bitrate_kbps = 3; // default 1200
+}
+
+message StopCameraStreamRequest {
+  string cam_id = 1; // optional; empty stops whichever camera is active
+}
+
+message StopCameraStreamResponse {
+  bool stopped = 1;
+  string active_cam_id = 2;
+}

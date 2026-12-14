@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { RxAvatar, RxChevronDown, RxPerson, RxExit, RxCross2, RxGear } from "react-icons/rx";
 import { Auth, UserProfile, getUserDisplayName } from "@/utils/auth";
+import { formatRoleLabel } from "@/utils/roles";
 
 const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
   const navigate = useNavigate();
@@ -66,7 +67,7 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
 
   const displayName = getUserDisplayName(user);
   const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
-  const userRole = user?.role ? String(user.role).toUpperCase() : "GUEST";
+  const userRole = formatRoleLabel(user?.role);
   const userLoginName = user?.userName || user?.username || displayName;
 
   return (

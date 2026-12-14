@@ -8,10 +8,22 @@ const SECRET_KEY = process.env.JWT_SECRET || 'your-secret-key';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method === 'POST') {
-        const { userName, password, firstName, lastName } = req.body;
+        const { userName, password, firstName, lastName, role } = req.body;
         if (!userName || !password) {
             return res.status(400).json({ error: 'Missing username or password' });
         }
+        const normalizedRoleStr = String(role || 'COLLECTOR')
+            .trim()
+            .toUpperCase()
+            .replace(/[\s-]+/g, '_');
+        const resolvedRole: Role =
+            normalizedRoleStr === 'SUPER_ADMIN' || normalizedRoleStr === 'SUPERADMIN'
+                ? Role.SUPER_ADMIN
+                : normalizedRoleStr === 'ADMIN'
+                  ? Role.ADMIN
+                  : normalizedRoleStr === 'OPERATOR'
+                    ? Role.OPERATOR
+                    : Role.COLLECTOR;
         const prisma = getPrismaInstance();
         try {
             // Check if user already exists
@@ -29,7 +41,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                     firstName: firstName || '',
                     lastName: lastName || '',
                     createdAt: new Date(),
-                    role: Role.GUEST
+                    role: resolvedRole
                     // Add other fields as needed
                 },
             });

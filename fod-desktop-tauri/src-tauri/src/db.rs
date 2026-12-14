@@ -140,7 +140,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             "lastName" TEXT NOT NULL,
             "password" TEXT NOT NULL,
             "isActive" BOOLEAN NOT NULL DEFAULT 1,
-            "role" TEXT NOT NULL DEFAULT 'GUEST',
+            "role" TEXT NOT NULL DEFAULT 'COLLECTOR',
             "dirty" BOOLEAN DEFAULT 1,
             "createdAt" DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
             "updatedAt" DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now'))
@@ -219,6 +219,17 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .execute(pool)
         .await;
 
+    // Migrate legacy role values to the 4 system roles: SUPER_ADMIN, ADMIN, OPERATOR, COLLECTOR.
+    let _ = sqlx::query(r#"UPDATE "User" SET "role" = 'OPERATOR' WHERE UPPER("role") = 'DRIVER'"#)
+        .execute(pool)
+        .await;
+    let _ = sqlx::query(r#"UPDATE "User" SET "role" = 'COLLECTOR' WHERE UPPER("role") = 'GUEST'"#)
+        .execute(pool)
+        .await;
+    let _ = sqlx::query(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE UPPER("role") = 'ATC'"#)
+        .execute(pool)
+        .await;
+
     // Performance indexes for high-volume long-running operation.
     for idx_sql in [
         r#"CREATE INDEX IF NOT EXISTS "FodGroup_dirty_idx" ON "FodGroup"("dirty") WHERE "dirty" = 1"#,
@@ -253,11 +264,11 @@ async fn seed_default_users(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             )
             .bind(id)
             .bind("admin")
-            .bind("System")
+            .bind("Super")
             .bind("Admin")
             .bind(hashed)
             .bind(true)
-            .bind("ADMIN")
+            .bind("SUPER_ADMIN")
             .bind(true)
             .bind(now)
             .bind(now)

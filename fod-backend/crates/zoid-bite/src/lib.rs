@@ -1,4 +1,6 @@
-use proto_defination::bite::{BiteState, CameraBiteEntry, GpsSensorData, PcHealthMetrics};
+use proto_defination::bite::{
+    BiteState, CameraBiteEntry, CollectorLocationEntry, GpsSensorData, PcHealthMetrics,
+};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{watch, RwLock};
@@ -135,6 +137,37 @@ impl BiteAggregator {
         .await;
     }
 
+    pub const COLLECTOR_STALE_MS: i64 = 15_000;
+
+    pub fn prune_stale_collectors(state: &mut BiteState, now_ms: i64, max_age_ms: i64) {
+        state
+            .collectors
+            .retain(|c| c.updated_at_ms > 0 && now_ms.saturating_sub(c.updated_at_ms) <= max_age_ms);
+    }
+
+    pub async fn upsert_collector_location(&self, mut entry: CollectorLocationEntry) {
+        let id = entry.collector_id.trim().to_string();
+        if id.is_empty() || !entry.lat.is_finite() || !entry.lon.is_finite() {
+            return;
+        }
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        entry.collector_id = id.clone();
+        if entry.label.trim().is_empty() {
+            entry.label = id.clone();
+        }
+        entry.updated_at_ms = now_ms;
+
+        self.update_state(|state| {
+            Self::prune_stale_collectors(state, now_ms, Self::COLLECTOR_STALE_MS);
+            if let Some(existing) = state.collectors.iter_mut().find(|c| c.collector_id == id) {
+                *existing = entry;
+            } else {
+                state.collectors.push(entry);
+            }
+        })
+        .await;
+    }
+
     fn initial_bite_state() -> BiteState {
         let mut cameras = Vec::with_capacity(26);
 
@@ -187,6 +220,7 @@ impl BiteAggregator {
             ping_latency_ms: 0,
             connected: true,
             available_devices: vec!["car_01".to_string()],
+            collectors: Vec::new(),
         }
     }
 }

@@ -4,6 +4,7 @@ import { AppDispatch, RootState } from "@/store";
 import { BarLoader } from "../commen/loader";
 import axiosClient from "@/utils/axios";
 import { Auth } from "@/utils/auth";
+import { isOperatorOrCollectorRole, normalizeRole } from "@/utils/roles";
 import { pause_resumeMission } from "@/store/slices/missionState-slice";
 import {
   exitMission,
@@ -37,7 +38,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
   );
   const t = useTranslations("sidebar");
   const [userRole, setUserRole] = useState<string>(() =>
-    String(Auth.getCurrentUser()?.role ?? "").toUpperCase()
+    normalizeRole(Auth.getCurrentUser()?.role)
   );
 
   useEffect(() => {
@@ -45,7 +46,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
     Auth.fetchCurrentUser()
       .then((u) => {
         if (mounted && u?.role) {
-          setUserRole(String(u.role).toUpperCase());
+          setUserRole(normalizeRole(u.role));
         }
       })
       .catch(() => {});
@@ -54,8 +55,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
     };
   }, []);
 
-  const isCollectorOrOperator =
-    userRole === "COLLECTOR" || userRole === "OPERATOR";
+  const isCollectorOrOperator = isOperatorOrCollectorRole(userRole);
 
   const mission = useSelector((store: any) => store.MissionState);
 
