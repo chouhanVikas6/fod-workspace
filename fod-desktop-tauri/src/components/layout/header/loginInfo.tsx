@@ -121,7 +121,7 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
  
           {/* Dropdown Menu */}
           {isDropdownOpen && (
-            <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#292D33] rounded-xl shadow-xl border border-slate-200 dark:border-[#383D44] py-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-150">
+            <div data-no-drag className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#292D33] rounded-xl shadow-xl border border-slate-200 dark:border-[#383D44] py-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-150">
               {/* User preview header */}
               <div className="px-4 py-3 border-b border-slate-200 dark:border-[#383D44] bg-slate-50 dark:bg-[#22262B] rounded-t-xl">
                 <div className="flex items-center space-x-3">
@@ -189,6 +189,7 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
       {/* User Profile Modal Dialog */}
       {isProfileModalOpen && (
         <div
+          data-no-drag
           className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
           onClick={() => setIsProfileModalOpen(false)}
         >

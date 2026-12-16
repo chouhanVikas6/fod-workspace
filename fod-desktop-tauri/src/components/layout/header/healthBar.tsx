@@ -424,7 +424,7 @@ const HealthBar = () => {
 
       {/* COMM TOOLTIP */}
       {activeTooltip === "comm" && (
-        <div className={tooltipClass}>
+        <div data-no-drag className={tooltipClass}>
           <div className={tooltipTitleClass}>
             <span>Communication Status</span>
             <span
@@ -441,7 +441,7 @@ const HealthBar = () => {
           <div className="space-y-2">
             <div className="flex justify-between gap-3">
               <span className="text-slate-500 dark:text-[#8C939C]">
-                Active Link:
+                Current Link:
               </span>
               <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                 {commLinkLabel}
@@ -476,7 +476,7 @@ const HealthBar = () => {
                   : "—"}
               </span>
             </div>
-            <div className="flex justify-between gap-3">
+            {/* <div className="flex justify-between gap-3">
               <span className="text-slate-500 dark:text-[#8C939C]">
                 Available nodes:
               </span>
@@ -486,7 +486,7 @@ const HealthBar = () => {
                   (isCarComm ? 1 : 0) + (isAtcComm ? 1 : 0) + onlineCollectorCount,
                 )}
               </span>
-            </div>
+            </div> */}
 
             <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-[#373C43] space-y-1.5">
               <div className="flex justify-between gap-3">
@@ -511,7 +511,7 @@ const HealthBar = () => {
                 </span>
               </div>
 
-              <div className="flex justify-between gap-3">
+              {/* <div className="flex justify-between gap-3">
                 <span className="text-slate-500 dark:text-[#8C939C]">
                   Registered Collectors:
                 </span>
@@ -522,7 +522,7 @@ const HealthBar = () => {
                       : `${registeredCollectors.active}`
                     : "—"}
                 </span>
-              </div>
+              </div> */}
 
               {collectorComms.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-1">
@@ -545,7 +545,7 @@ const HealthBar = () => {
 
       {/* GNSS TOOLTIP */}
       {activeTooltip === "gnss" && (
-        <div className={tooltipClass}>
+        <div data-no-drag className={tooltipClass}>
           <div className={tooltipTitleClass}>
             <span>GNSS Status</span>
             <span
@@ -579,7 +579,7 @@ const HealthBar = () => {
 
       {/* TABLET TOOLTIP */}
       {activeTooltip === "tablet" && (
-        <div className={tooltipClass}>
+        <div data-no-drag className={tooltipClass}>
           <div className={tooltipTitleClass}>
             <span>Tablet RTK Receiver</span>
             <span
@@ -633,7 +633,7 @@ const HealthBar = () => {
 
       {/* CAR TOOLTIP */}
       {activeTooltip === "car" && (
-        <div className={`${tooltipClass} w-72`}>
+        <div data-no-drag className={`${tooltipClass} w-72`}>
           <div className={tooltipTitleClass}>
             <span>Vehicle Telemetry</span>
             <span
@@ -676,6 +676,7 @@ const HealthBar = () => {
       {/* CAMERA & AI DROPDOWN */}
       {activeTooltip === "camera" && (
         <div
+          data-no-drag
           onClick={(e) => e.stopPropagation()}
           className="absolute top-full right-0 mt-2 sm:mt-3 w-[min(330px,calc(100vw-24px))] bg-white dark:bg-[#292D33] border border-slate-200 dark:border-[#373C43] rounded-xl sm:rounded-2xl shadow-2xl p-3 sm:p-4 z-[100] cursor-default animate-in fade-in slide-in-from-top-2 duration-150 select-none"
         >

@@ -5,6 +5,10 @@ import { formatRoleLabel } from '@/utils/roles';
 import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '@/hooks/useTranslations';
 import Zoid_logo from '@/assets/images/zoid_logo.png';
+import WindowControls, {
+  handleWindowDragMouseDown,
+  handleWindowHeaderDoubleClick,
+} from '@/components/layout/header/WindowControls';
 import { toast } from 'react-toastify';
 import {
   HiUser,
@@ -118,23 +122,29 @@ export default function Login() {
       </div>
 
       {/* Top Telemetry & Brand Bar */}
-      <header className="relative z-20 shrink-0 w-full px-4 sm:px-6 py-2.5 sm:py-3 [@media(min-height:800px)]:py-4 flex items-center justify-between border-b border-slate-200/80 bg-white/80 backdrop-blur-md shadow-xs">
+      <header
+        data-tauri-drag-region
+        onMouseDown={handleWindowDragMouseDown}
+        onDoubleClick={handleWindowHeaderDoubleClick}
+        className="relative z-20 shrink-0 w-full px-4 sm:px-6 py-2.5 sm:py-3 [@media(min-height:800px)]:py-4 flex items-center justify-between border-b border-slate-200/80 bg-white/80 backdrop-blur-md shadow-xs select-none"
+      >
         {/* Brand identity */}
         <div className="flex items-center space-x-3">
           <div className="relative flex items-center justify-center p-1 rounded-xl bg-white shadow-xs border border-slate-200/60">
-            <img src={Zoid_logo} alt="Zoid Technologies" className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
+            <img src={Zoid_logo} alt="Zoid Technologies" className="w-7 h-7 sm:w-8 sm:h-8 object-contain pointer-events-none" />
           </div>
           <div className="flex items-center space-x-2.5">
             <span className="font-extrabold text-lg sm:text-xl tracking-wider text-slate-900 font-sans">ZOID</span>
           </div>
         </div>
 
-        {/* Live System Status & Telemetry */}
-        <div className="flex items-center space-x-4">
+        {/* Live System Status & Telemetry + Window Controls */}
+        <div className="flex items-center space-x-2 sm:space-x-3">
           <div className="hidden sm:flex items-center space-x-1.5 text-xs text-slate-500 font-mono px-2 py-1 rounded bg-slate-100/60 border border-slate-200/60">
             <HiSignal className="w-3.5 h-3.5 text-blue-600" />
             <span>{currentTime}</span>
           </div>
+          <WindowControls lightOnly />
         </div>
       </header>
 
