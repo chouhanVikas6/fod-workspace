@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import axiosClient from "@/utils/axios";
@@ -49,12 +49,16 @@ const StatusItem = ({
   ok,
   text,
   mono,
+  badge,
+  details,
 }: {
   label: string;
   icon: React.ReactNode;
   ok: boolean;
   text: string;
   mono?: boolean;
+  badge?: string;
+  details?: { name: string; sub?: string; ok: boolean }[];
 }) => (
   <div
     className="group relative flex items-center gap-2.5 px-3 lg:px-6 whitespace-nowrap cursor-default"
@@ -65,26 +69,62 @@ const StatusItem = ({
     <span className="text-[10px] lg:text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
       {label}
     </span>
+    {badge && (
+      <span className="rounded-full bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
+        {badge}
+      </span>
+    )}
 
     {/* Status shown on hover / keyboard focus */}
     <div
       role="tooltip"
       className="pointer-events-none absolute right-0 top-full mt-2 z-[100] opacity-0 translate-y-1 transition duration-150 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 rounded-lg border border-slate-200 dark:border-[#373C43] bg-white dark:bg-[#292D33] px-3 py-2 shadow-xl text-xs"
     >
-      <div className="flex items-center gap-2">
-        <span
-          className={`h-2 w-2 shrink-0 rounded-full ${
-            ok ? "bg-emerald-500 dark:bg-[#01B656]" : "bg-rose-500"
-          }`}
-        />
-        <span
-          className={`font-semibold ${
-            ok ? "text-slate-800 dark:text-white" : "text-rose-600 dark:text-rose-400"
-          } ${mono ? "font-mono tabular-nums" : ""}`}
-        >
-          {text}
-        </span>
-      </div>
+      {details && details.length > 0 ? (
+        <div className="flex min-w-[190px] flex-col gap-2">
+          {details.map((d) => (
+            <div key={d.name} className="flex items-center justify-between gap-6">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    d.ok ? "bg-emerald-500 dark:bg-[#01B656]" : "bg-rose-500"
+                  }`}
+                />
+                <span className="font-semibold text-slate-800 dark:text-white">
+                  {d.name}
+                </span>
+                {d.sub && (
+                  <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                    {d.sub}
+                  </span>
+                )}
+              </div>
+              <span
+                className={`font-semibold ${
+                  d.ok ? "text-emerald-600 dark:text-[#01B656]" : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {d.ok ? "Connected" : "Not connected"}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${
+              ok ? "bg-emerald-500 dark:bg-[#01B656]" : "bg-rose-500"
+            }`}
+          />
+          <span
+            className={`font-semibold ${
+              ok ? "text-slate-800 dark:text-white" : "text-rose-600 dark:text-rose-400"
+            } ${mono ? "font-mono tabular-nums" : ""}`}
+          >
+            {text}
+          </span>
+        </div>
+      )}
     </div>
   </div>
 );
@@ -134,9 +174,34 @@ const SelfStatus = () => {
   const atcOk = Boolean(
     atcPolled || atcHealth?.connected || hasLink(availableCommunication, "atc")
   );
-  const vehicleOk = Boolean(
-    latency?.connected || hasLink(availableCommunication, "car")
+  // Vehicles currently reporting (entries expire ~5s after the last heartbeat).
+  const onlineIds = useMemo(
+    () =>
+      new Set<string>(
+        ((availableCommunication as any[]) || [])
+          .filter((c) => String(c?.type || "").toLowerCase().startsWith("car"))
+          .map((c) => String(c?.sysId ?? "car")),
+      ),
+    [availableCommunication]
   );
+
+  // Remember every vehicle seen this session so a dropped one shows as "Not connected".
+  const [knownIds, setKnownIds] = useState<string[]>([]);
+  useEffect(() => {
+    setKnownIds((prev) => {
+      const missing = [...onlineIds].filter((id) => !prev.includes(id));
+      return missing.length ? [...prev, ...missing] : prev;
+    });
+  }, [onlineIds]);
+
+  const vehicles = knownIds.map((id, i) => ({
+    name: `Car ${i + 1}`,
+    sub: id !== "car" ? id : undefined,
+    ok: onlineIds.has(id),
+  }));
+  const onlineCount = vehicles.filter((v) => v.ok).length;
+  const vehicleOk = Boolean(latency?.connected) || onlineCount > 0;
+  const multiVehicle = vehicles.length > 1;
 
   const gps = (RtkData?.data as any) || {};
   const hasCoords =
@@ -178,6 +243,8 @@ const SelfStatus = () => {
         icon={<CarIcon />}
         ok={vehicleOk}
         text={vehicleOk ? "Connected" : "Not connected"}
+        badge={multiVehicle ? `${onlineCount}/${vehicles.length}` : undefined}
+        details={multiVehicle ? vehicles : undefined}
       />
         </>
       )}

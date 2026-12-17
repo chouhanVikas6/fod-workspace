@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
-import { Route } from "lucide-react";
+import { Route, GripVertical } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import * as turf from "@turf/turf";
@@ -41,7 +41,13 @@ const TEMPLATES_MIGRATED_KEY = "ZOID_TEMPLATES_MIGRATED_V1";
 export interface BoundaryPoint {
   lat: number;
   lon: number;
+  /** Editor-only vertex number; travels with the point when reordered. */
+  label?: number;
 }
+
+const vertexLabel = (p: BoundaryPoint, idx: number) => p.label ?? idx + 1;
+const nextVertexLabel = (points: BoundaryPoint[]) =>
+  points.reduce((max, p, i) => Math.max(max, vertexLabel(p, i)), 0) + 1;
 
 export interface MissionTemplateItem {
   id: string;
@@ -217,9 +223,59 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
   const [creatorName, setCreatorName] = useState<string>("Runway Extension Scan");
   const [creatorType] = useState<"RUNWAY" | "TAXIWAY" | "APRON" | "CUSTOM">("RUNWAY");
   const [primaryWaypointIdx, setPrimaryWaypointIdx] = useState<number>(0);
-  const [creatorPoints, setCreatorPoints] = useState<BoundaryPoint[]>(
-    DEFAULT_TEMPLATES[0].boundaryPoints
-  );
+  // Start with no polygon; the user draws or enters vertices.
+  const [creatorPoints, setCreatorPoints] = useState<BoundaryPoint[]>([]);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+
+  // Move a vertex while keeping the primary-waypoint selection on the same vertex.
+  const moveVertex = (from: number, to: number) => {
+    if (from === to) return;
+    setCreatorPoints((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+    setPrimaryWaypointIdx((prev) => {
+      if (prev === from) return to;
+      if (from < to && prev > from && prev <= to) return prev - 1;
+      if (from > to && prev >= to && prev < from) return prev + 1;
+      return prev;
+    });
+    setDragIdx(to);
+  };
+
+  const dragStartYRef = useRef(0);
+  const [dragOffset, setDragOffset] = useState(0);
+
+  const handleVertexDragMove = (e: React.PointerEvent) => {
+    if (dragIdx === null) return;
+    const container = (e.currentTarget as HTMLElement).closest("[data-vertex-list]");
+    const rows = container
+      ? Array.from(container.querySelectorAll<HTMLElement>("[data-vertex-idx]"))
+      : [];
+    const cur = rows[dragIdx];
+    const next = rows[dragIdx + 1];
+    const prev = rows[dragIdx - 1];
+    if (cur && next) {
+      const r = next.getBoundingClientRect();
+      if (e.clientY > r.top + r.height / 2) {
+        // Passed the row below: swap and re-anchor so the lifted row doesn't jump.
+        dragStartYRef.current += next.offsetTop - cur.offsetTop;
+        moveVertex(dragIdx, dragIdx + 1);
+      }
+    }
+    if (cur && prev) {
+      const r = prev.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) {
+        dragStartYRef.current -= cur.offsetTop - prev.offsetTop;
+        moveVertex(dragIdx, dragIdx - 1);
+      }
+    }
+    const offsetY = e.clientY - dragStartYRef.current;
+    setDragOffset(offsetY);
+  };
+
   const [manualLat, setManualLat] = useState<string>("");
   const [manualLon, setManualLon] = useState<string>("");
 
@@ -239,7 +295,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       toast.error("Enter valid latitude (-90 to 90) and longitude (-180 to 180).");
       return;
     }
-    setCreatorPoints((prev) => [...prev, { lat, lon }]);
+    setCreatorPoints((prev) => [...prev, { lat, lon, label: nextVertexLabel(prev) }]);
     setManualLat("");
     setManualLon("");
   };
@@ -248,6 +304,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
   const [overlap, setOverlap] = useState<number>(OVERLAP_RANGE.default);
   const [direction, setDirection] = useState<"LENGTHWISE" | "CROSSWISE">("LENGTHWISE");
   const [reversePath, setReversePath] = useState<boolean>(false);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   // Free Run parameters
   const [freeRunSpeed, setFreeRunSpeed] = useState<number>(20);
@@ -475,7 +532,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
         lon: Number(e.lngLat.lng.toFixed(7)),
       };
 
-      setCreatorPoints((prev) => [...prev, newPt]);
+      setCreatorPoints((prev) => [...prev, { ...newPt, label: nextVertexLabel(prev) }]);
     };
 
     map.current.on("click", handleMapClick);
@@ -567,7 +624,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
     // 3. Vertex Points GeoJSON & V1..Vn Markers
     const pointsFeatures = activeBoundaryPoints.map((p, idx) => ({
       type: "Feature",
-      properties: { label: `V${idx + 1}` },
+      properties: { label: `V${vertexLabel(p, idx)}` },
       geometry: { type: "Point", coordinates: [p.lon, p.lat] },
     }));
 
@@ -598,7 +655,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       const el = document.createElement("div");
       el.className =
         "px-1.5 py-0.5 rounded-full bg-[#0F172A]/90 text-white text-[10px] font-bold font-mono leading-none border border-[#60A5FA] shadow-md pointer-events-none select-none";
-      el.textContent = `V${idx + 1}`;
+      el.textContent = `V${vertexLabel(p, idx)}`;
       return new mapboxgl.Marker({ element: el, anchor: "bottom", offset: [0, -10] })
         .setLngLat([p.lon, p.lat])
         .addTo(m);
@@ -670,7 +727,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
       overlap,
       direction,
       reverse: reversePath,
-      boundaryPoints: [...creatorPoints],
+      boundaryPoints: creatorPoints.map(({ lat, lon }) => ({ lat, lon })),
       primaryWaypoint: primaryWaypointIdx,
       isCustom: true,
     };
@@ -1159,7 +1216,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                   </span>
                 </div>
 
-                <div className="space-y-1.5 text-[11px] font-mono max-h-40 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                <div data-vertex-list className="space-y-1.5 text-[11px] font-mono max-h-40 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                   {creatorPoints.length === 0 ? (
                     <p className="text-slate-400 dark:text-[#8C939C] font-sans text-[11px] italic py-3 text-center bg-white/60 dark:bg-[#1E2228]/60 rounded-lg border border-dashed border-slate-200 dark:border-[#373C43]">
                       Click the map or enter lat/lon below to add vertices.
@@ -1170,10 +1227,23 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                       return (
                         <div
                           key={idx}
-                          onClick={() => setPrimaryWaypointIdx(idx)}
-                          className={`group flex items-center py-1.5 px-2 rounded-lg border transition-all cursor-pointer gap-2 ${
+                          data-vertex-idx={idx}
+                          style={
+                            dragIdx === idx
+                              ? {
+                                  transform: `translateY(${dragOffset}px) scale(1.03)`,
+                                  zIndex: 20,
+                                  position: "relative",
+                                }
+                              : undefined
+                          }
+                          className={`group flex items-center py-1.5 px-2 rounded-lg border gap-2 ${
+                            dragIdx === idx
+                              ? "shadow-xl ring-1 ring-[#4C9FE8]/60 bg-white dark:bg-[#272C33] "
+                              : "transition-all "
+                          }${
                             isPrimary
-                              ? "bg-[#4C9FE8]/[0.07] dark:bg-[#4C9FE8]/[0.12] border-[#4C9FE8]/40"
+                              ? "bg-[#4C9FE8]/[0.07] dark:bg-[#4C9FE8]/[0.12] border-[#4C9FE8]/40 border-l-[3px] border-l-[#4C9FE8]"
                               : "bg-white dark:bg-[#1E2228] border-slate-200/70 dark:border-[#373C43]/80 hover:border-slate-300 dark:hover:border-slate-600"
                           }`}
                         >
@@ -1184,11 +1254,41 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                                 : "bg-[#4C9FE8]/12 text-[#4C9FE8]"
                             }`}
                           >
-                            V{idx + 1}
+                            V{vertexLabel(p, idx)}
                           </span>
                           <span className="ml-auto text-slate-700 dark:text-slate-200 tabular-nums text-[11px]">
                             {p.lat.toFixed(5)}, {p.lon.toFixed(5)}
                           </span>
+                          {creatorPoints.length > 1 && (
+                            <span
+                              role="button"
+                              aria-label={`Drag to reorder V${vertexLabel(p, idx)}`}
+                              title="Hold and drag to reorder"
+                              onClick={(e) => e.stopPropagation()}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                                dragStartYRef.current = e.clientY;
+                                setDragOffset(0);
+                                setDragIdx(idx);
+                              }}
+                              onPointerMove={handleVertexDragMove}
+                              onPointerUp={() => {
+                                setDragIdx(null);
+                                setDragOffset(0);
+                              }}
+                              onPointerCancel={() => {
+                                setDragIdx(null);
+                                setDragOffset(0);
+                              }}
+                              style={{ touchAction: "none" }}
+                              className={`shrink-0 p-0.5 rounded text-slate-400 dark:text-slate-500 hover:text-[#4C9FE8] ${
+                                dragIdx === idx ? "cursor-grabbing text-[#4C9FE8]" : "cursor-grab"
+                              }`}
+                            >
+                              <GripVertical className="w-3.5 h-3.5" />
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1196,7 +1296,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                               setCreatorPoints((prev) => prev.filter((_, i) => i !== idx));
                             }}
                             className="text-slate-300 dark:text-slate-600 group-hover:text-slate-400 hover:!text-[#D51F32] p-0.5 rounded font-sans cursor-pointer transition-colors"
-                            title={`Remove V${idx + 1}`}
+                            title={`Remove V${vertexLabel(p, idx)}`}
                           >
                             <RxCross2 className="w-3.5 h-3.5" />
                           </button>
@@ -1250,50 +1350,6 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                 </div>
               </div>
 
-              {/* Speed & Overlap */}
-              <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-3">
-                {/* Speed */}
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-200">Inspection Speed</span>
-                    <span className="font-mono text-[#4C9FE8] font-semibold">{speed} km/h</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={SPEED_RANGE.min}
-                    max={SPEED_RANGE.max}
-                    value={speed}
-                    onChange={(e) => setSpeed(Number(e.target.value))}
-                    className="w-full accent-[#4C9FE8] cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
-                    <span>{SPEED_RANGE.min} km/h</span>
-                    <span>{SPEED_RANGE.max} km/h</span>
-                  </div>
-                </div>
-
-                {/* Overlap */}
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-200">Swath Overlap</span>
-                    <span className="font-mono text-[#4C9FE8] font-semibold">{overlap}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={OVERLAP_RANGE.min}
-                    max={OVERLAP_RANGE.max}
-                    value={overlap}
-                    onChange={(e) => setOverlap(Number(e.target.value))}
-                    className="w-full accent-[#4C9FE8] cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
-                    <span>{OVERLAP_RANGE.min}% (Wide)</span>
-                    <span>{OVERLAP_RANGE.max}% (Dense)</span>
-                  </div>
-                </div>
-              </div>
-
-
               {/* Primary Waypoint Box */}
               <div className="p-3 bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl space-y-1.5">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C]">
@@ -1311,7 +1367,7 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                     ) : (
                       creatorPoints.map((p, idx) => (
                         <option key={idx} value={idx}>
-                          V{idx + 1} ({p.lat.toFixed(5)}, {p.lon.toFixed(5)})
+                          V{vertexLabel(p, idx)} ({p.lat.toFixed(5)}, {p.lon.toFixed(5)})
                         </option>
                       ))
                     )}
@@ -1400,6 +1456,65 @@ const MissionTemplate: React.FC<MissionTemplateProps> = ({ stopTemplateView }) =
                     <span className="font-semibold font-mono text-slate-800 dark:text-white">{stats.durationFormatted}</span>
                   </div>
                 </div>
+              </div>
+
+              {/* Advanced Settings (collapsed by default) */}
+              <div className="bg-slate-50/80 dark:bg-[#22262B] border border-slate-200/80 dark:border-[#373C43] rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((prev) => !prev)}
+                  aria-expanded={showAdvanced}
+                  className="w-full flex items-center justify-between px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#8C939C] hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#388AEB]/50"
+                >
+                  <span>Advanced Settings</span>
+                  <RxChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${showAdvanced ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {showAdvanced && (
+                  <div className="px-3 pb-3 pt-3 space-y-3 border-t border-slate-200/80 dark:border-[#373C43]">
+                {/* Speed */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Inspection Speed</span>
+                    <span className="font-mono text-[#4C9FE8] font-semibold">{speed} km/h</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={SPEED_RANGE.min}
+                    max={SPEED_RANGE.max}
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
+                    <span>{SPEED_RANGE.min} km/h</span>
+                    <span>{SPEED_RANGE.max} km/h</span>
+                  </div>
+                </div>
+
+                {/* Overlap */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Swath Overlap</span>
+                    <span className="font-mono text-[#4C9FE8] font-semibold">{overlap}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={OVERLAP_RANGE.min}
+                    max={OVERLAP_RANGE.max}
+                    value={overlap}
+                    onChange={(e) => setOverlap(Number(e.target.value))}
+                    className="w-full accent-[#4C9FE8] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-[#8C939C]">
+                    <span>{OVERLAP_RANGE.min}% (Wide)</span>
+                    <span>{OVERLAP_RANGE.max}% (Dense)</span>
+                  </div>
+                </div>
+                  </div>
+                )}
               </div>
             </div>
 
