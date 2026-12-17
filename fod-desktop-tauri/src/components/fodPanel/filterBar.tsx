@@ -53,6 +53,9 @@ const useDismiss = (
   }, [isOpen, ref, close]);
 };
 
+// Shared width so the Sort and Filter popovers always match (and never overflow small screens).
+const POPOVER_WIDTH = "w-60 max-w-[calc(100vw-32px)]";
+
 const TRIGGER_BASE =
   "bg-white dark:bg-[#181D24] border rounded-lg px-2.5 py-1 xl:px-3 xl:py-1.5 text-[11px] xl:text-xs font-semibold cursor-pointer shadow-xs transition-colors flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#388AEB]/50";
 const TRIGGER_OPEN =
@@ -95,7 +98,7 @@ const CustomDropdown = ({ options, value, onChange, label }: any) => {
         </button>
 
         {isOpen && (
-          <div className="absolute left-0 top-full mt-2 w-60 max-w-[calc(100vw-32px)] bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150">
+          <div className={`absolute left-0 top-full mt-2 ${POPOVER_WIDTH} bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150`}>
             <div className="pb-1.5 mb-3 border-b border-slate-200 dark:border-[#454B53]">
               <h3 className="text-xs font-bold text-slate-900 dark:text-[#D9DDE2] uppercase tracking-wider">
                 Sort Alerts
@@ -375,7 +378,7 @@ const Filters = () => {
       </button>
 
       {isToolTipOpen && (
-        <div role="dialog" aria-label="Filter alert classes" className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-32px)] bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150">
+        <div role="dialog" aria-label="Filter alert classes" className={`absolute right-0 top-full mt-2 ${POPOVER_WIDTH} bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150`}>
           <ClassForm
             classes={classes}
             formData={formData}
