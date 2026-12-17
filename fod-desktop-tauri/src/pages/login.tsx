@@ -5,7 +5,7 @@ import { formatRoleLabel } from '@/utils/roles';
 import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '@/hooks/useTranslations';
 import Zoid_logo from '@/assets/images/zoid_logo.png';
-import WindowControls, {
+import {
   handleWindowDragMouseDown,
   handleWindowHeaderDoubleClick,
 } from '@/components/layout/header/WindowControls';
@@ -144,7 +144,6 @@ export default function Login() {
             <HiSignal className="w-3.5 h-3.5 text-blue-600" />
             <span>{currentTime}</span>
           </div>
-          <WindowControls lightOnly />
         </div>
       </header>
 

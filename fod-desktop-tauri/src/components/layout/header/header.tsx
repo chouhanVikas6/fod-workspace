@@ -1,8 +1,9 @@
 
 import React from "react";
 import HealthBar from "./healthBar";
+import SelfStatus from "./selfStatus";
 import LoginInfo from "./loginInfo";
-import WindowControls, {
+import {
   handleWindowDragMouseDown,
   handleWindowHeaderDoubleClick,
 } from "./WindowControls";
@@ -36,13 +37,14 @@ const Header = ({ onOpenSetup }: { onOpenSetup?: () => void }) => {
 
       {/* Centered Health status */}
       <div className="flex-1 min-w-0 flex items-center justify-center lg:justify-end h-full px-1 sm:px-3 lg:pr-4">
-        <HealthBar />
+        {/* HealthBar stays mounted (hidden) so its SSE/polling feeds keep running */}
+        <HealthBar hidden />
+        <SelfStatus />
       </div>
 
       {/* User info & Window controls */}
       <div className="flex items-center justify-end h-full shrink-0">
         <LoginInfo onOpenSetup={onOpenSetup} />
-        <WindowControls />
       </div>
     </div>
   );

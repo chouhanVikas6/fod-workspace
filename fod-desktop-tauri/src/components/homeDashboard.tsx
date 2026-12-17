@@ -76,13 +76,9 @@ const HomeDashboard = () => {
     value: string | number;
     color?: string;
   }) => (
-    <div className={`min-w-0 rounded-md p-3.5 ${cardBg}`}>
-      <p className={`text-xs truncate ${secondaryText}`}>{label}</p>
-      <p
-        className={`mt-1 text-xl font-semibold tabular-nums ${
-          color || primaryText
-        }`}
-      >
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <p className={`text-xs font-medium ${secondaryText}`}>{label}</p>
+      <p className={`text-lg font-bold leading-none tabular-nums ${color || primaryText}`}>
         {value}
       </p>
     </div>
@@ -177,7 +173,7 @@ const HomeDashboard = () => {
       </div>
 
       {/* MAIN CONTENT GRID */}
-      <div className="grid flex-1 min-h-0 min-w-0 grid-cols-1 gap-3 min-[1400px]:grid-cols-[250px_minmax(0,1fr)_280px]">
+      <div className="grid flex-1 min-h-0 min-w-0 grid-cols-1 gap-3 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_300px]">
         {/* LEFT: Mission overview */}
         <section
           className={`${
@@ -190,52 +186,36 @@ const HomeDashboard = () => {
             <h2 className="text-sm font-semibold">MISSION CONTROL</h2>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-5 p-4">
+          <div className="flex-1 overflow-y-auto space-y-4 p-4">
             {/* Active mission & Total Alerts Detected */}
-            <div className="space-y-3">
+            <div className={`space-y-3 rounded-lg border px-3.5 py-3 ${cardBg} ${borderColor}`}>
               <div className="flex items-center justify-between gap-2">
-                <p className={`text-xs ${secondaryText}`}>Active Mission</p>
+                <p className={`text-xs font-medium ${secondaryText}`}>Active Mission</p>
                 <p className="text-base font-semibold leading-none" title={missionNumber ? `ID: ${missionNumber}` : undefined}>
                   {missionLabel}
                 </p>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <p className={`text-xs ${secondaryText}`}>Total Alerts Detected</p>
+                <p className={`text-xs font-medium ${secondaryText}`}>Total Alerts Detected</p>
                 <p className="text-base font-semibold leading-none text-[#E5A12B] tabular-nums">
                   {fodDetected}
                 </p>
               </div>
             </div>
 
-            {/* Alert statistics (4 boxes) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 min-[1400px]:grid-cols-2 gap-3">
-              <Stat
-                label="Unchecked Alerts"
-                value={fodLeft}
-                color="text-[#4C9FE8]"
-              />
-              <Stat
-                label="Accepted Alerts"
-                value={fodFound}
-                color="text-[#00B957]"
-              />
-              <Stat
-                label="Rejected Alerts"
-                value={fodRejected}
-                color="text-[#D51F32]"
-              />
-              <Stat
-                label="Cleared Alerts"
-                value={fodCleared}
-                color="text-[#00B957]"
-              />
+            {/* Alert statistics (stacked list) */}
+            <div className={`divide-y rounded-lg border px-3.5 ${borderColor} ${isDark ? "divide-[#454B53]" : "divide-[#E1E3E6]"}`}>
+              <Stat label="Unchecked Alerts" value={fodLeft} color="text-[#4C9FE8]" />
+              <Stat label="Accepted Alerts" value={fodFound} color="text-[#00B957]" />
+              <Stat label="Rejected Alerts" value={fodRejected} color="text-[#D51F32]" />
+              <Stat label="Cleared Alerts" value={fodCleared} color="text-[#00B957]" />
             </div>
 
             <MissionCoveragePanel />
             {/* Mission progress */}
-            <div className={`border-t pt-4 ${borderColor}`}>
-              <h3 className="mb-3.5 text-xs font-semibold">MISSION PROGRESS</h3>
+            <div className={`rounded-lg border px-3.5 py-3.5 ${borderColor}`}>
+              <h3 className={`mb-3 text-[11px] font-bold uppercase tracking-wider ${secondaryText}`}>Mission Progress</h3>
 
               <div className="flex items-center justify-between text-xs">
                 <span className={secondaryText}>Waypoints completed</span>
@@ -256,7 +236,7 @@ const HomeDashboard = () => {
               </div>
 
               <div
-                className={`mt-3 h-2 overflow-hidden rounded-full ${
+                className={`mt-2.5 h-2 overflow-hidden rounded-full ${
                   isDark ? "bg-[#454B53]" : "bg-[#E5E7EB]"
                 }`}
               >
@@ -282,19 +262,19 @@ const HomeDashboard = () => {
             </div>
 
             {/* Connected devices */}
-            <div className={`border-t pt-4 ${borderColor}`}>
-              <h3 className="mb-3.5 text-xs font-semibold">CONNECTED DEVICES</h3>
+            <div className={`rounded-lg border px-3.5 py-3.5 ${borderColor}`}>
+              <h3 className={`mb-3 text-[11px] font-bold uppercase tracking-wider ${secondaryText}`}>Connected Devices</h3>
 
-              <div className="space-y-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={secondaryText}>CAR</span>
-                  <span className={secondaryText}>Not connected</span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className={secondaryText}>Camera</span>
-                  <span className={secondaryText}>Not connected</span>
-                </div>
+              <div className="space-y-2.5 text-xs">
+                {["Car", "Camera"].map((device) => (
+                  <div key={device} className="flex items-center justify-between gap-2">
+                    <span className={`font-medium ${primaryText}`}>{device}</span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-[#A8B0BA]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                      Not connected
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

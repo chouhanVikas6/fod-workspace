@@ -80,42 +80,42 @@ const MissionCoveragePanel = ({ compact = false }: MissionCoveragePanelProps) =>
 
   return (
     <div
-      className={`rounded-lg border p-3 ${panelBg} ${borderColor} ${primaryText}`}
+      className={`rounded-lg border p-3.5 ${panelBg} ${borderColor} ${primaryText}`}
     >
-      <div className="flex items-center justify-between mb-2">
-        <span className={`text-xs font-semibold uppercase tracking-wide ${secondaryText}`}>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <span className={`text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${secondaryText}`}>
           Mission Coverage
         </span>
-        <span className={`text-xs font-semibold ${statusMeta.cls}`}>
+        <span className={`rounded-full bg-slate-500/10 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${statusMeta.cls}`}>
           {statusMeta.text}
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className={`rounded-md p-2.5 ${cardBg}`}>
-          <p className={`text-[11px] ${secondaryText}`}>Covered Area</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums">
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className={`rounded-lg p-3 ${cardBg}`}>
+          <p className={`text-xs font-medium ${secondaryText}`}>Covered Area</p>
+          <p className="mt-1 text-base font-bold tabular-nums">
             {formatArea(areaSqM)}
           </p>
         </div>
 
-        <div className={`rounded-md p-2.5 ${cardBg}`}>
-          <p className={`text-[11px] ${secondaryText}`}>Frames Processed</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums">
+        <div className={`rounded-lg p-3 ${cardBg}`}>
+          <p className={`text-xs font-medium ${secondaryText}`}>Frames Processed</p>
+          <p className="mt-1 text-base font-bold tabular-nums">
             {coverage?.processedFrames ?? 0}
           </p>
         </div>
 
-        <div className={`rounded-md p-2.5 ${cardBg}`}>
-          <p className={`text-[11px] ${secondaryText}`}>Survey Coverage</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums">
+        <div className={`rounded-lg p-3 ${cardBg}`}>
+          <p className={`text-xs font-medium ${secondaryText}`}>Survey Coverage</p>
+          <p className="mt-1 text-base font-bold tabular-nums">
             {coveragePct !== null ? `${coveragePct.toFixed(1)}%` : '—'}
           </p>
         </div>
 
-        <div className={`rounded-md p-2.5 ${cardBg}`}>
-          <p className={`text-[11px] ${secondaryText}`}>Last Updated</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums">
+        <div className={`rounded-lg p-3 ${cardBg}`}>
+          <p className={`text-xs font-medium ${secondaryText}`}>Last Updated</p>
+          <p className="mt-1 text-base font-bold tabular-nums">
             {formatTimestamp(coverage?.lastUpdated ?? null)}
           </p>
         </div>

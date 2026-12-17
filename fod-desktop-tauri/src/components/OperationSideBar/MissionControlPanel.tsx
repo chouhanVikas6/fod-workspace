@@ -56,6 +56,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
   }, []);
 
   const isCollectorOrOperator = isOperatorOrCollectorRole(userRole);
+  const isCollector = normalizeRole(userRole) === "COLLECTOR";
 
   const mission = useSelector((store: any) => store.MissionState);
 
@@ -194,7 +195,8 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
       {/* TOP NAVIGATION */}
       <div className="flex flex-col items-center gap-1.5 sm:gap-2 lg:gap-4">
 
-        {/* 1. HOME */}
+        {/* 1. HOME (hidden for Collector) */}
+        {!isCollector && (
         <button
           type="button"
           disabled={isCollectorOrOperator}
@@ -222,6 +224,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
           <RxHome className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           <span className={navLabel}>{t("home")}</span>
         </button>
+        )}
 
         {/* 3. ALERTS */}
         <button
@@ -269,7 +272,8 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
           <span className={navLabel}>{t("map")}</span>
         </button>
 
-        {/* 5. REPORTS */}
+        {/* 5. REPORTS (hidden for Collector) */}
+        {!isCollector && (
         <button
           type="button"
           disabled={isCollectorOrOperator}
@@ -297,6 +301,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
           <RxFileText className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           <span className={navLabel}>{t("reports")}</span>
         </button>
+        )}
       </div>
 
       {/* MISSION CONTROLS */}

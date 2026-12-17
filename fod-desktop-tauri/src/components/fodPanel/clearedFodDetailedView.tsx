@@ -76,7 +76,10 @@ const ClearedFodDetailView = () => {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (
+        event.key === "Escape" &&
+        !(event.target instanceof HTMLTextAreaElement)
+      ) {
         dispatch(removeClearedDetailedViewFod());
       }
     };
@@ -463,6 +466,153 @@ const ClearedFodData = () => {
           </div>
         ))}
       </div>
+
+      <RemarkSection fod={fod} />
+    </div>
+  );
+};
+
+/* ======================================================
+   REMARK (e.g. "Cleared by mistake")
+   Stored on this device, keyed by mission + alert group.
+====================================================== */
+
+const REMARK_MAX = 500;
+const MISTAKE_TEXT = "Cleared by mistake.";
+
+type StoredRemark = { text: string; savedAt: string };
+
+const RemarkSection = ({ fod }: { fod: any }) => {
+  const missionNumber = useSelector(
+    (state: RootState) => state.MissionState?.missionNumber
+  );
+  const missionId = fod?.missionId ?? missionNumber;
+  const storageKey =
+    missionId != null && fod?.groupId != null
+      ? `fod-remark:${missionId}:${fod.groupId}`
+      : null;
+
+  const [saved, setSaved] = useState<StoredRemark | null>(null);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    let stored: StoredRemark | null = null;
+    if (storageKey) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) stored = JSON.parse(raw);
+      } catch {
+        stored = null;
+      }
+    }
+    setSaved(stored);
+    setDraft(stored?.text ?? "");
+    setEditing(false);
+  }, [storageKey]);
+
+  const handleSave = () => {
+    if (!storageKey) return;
+    const text = draft.trim();
+    try {
+      if (text) {
+        const next: StoredRemark = { text, savedAt: new Date().toISOString() };
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        setSaved(next);
+      } else {
+        localStorage.removeItem(storageKey);
+        setSaved(null);
+      }
+    } catch {
+      /* storage unavailable: keep draft in memory only */
+    }
+    setEditing(false);
+  };
+
+  const handleCancel = () => {
+    setDraft(saved?.text ?? "");
+    setEditing(false);
+  };
+
+  const btnBase =
+    "rounded-lg py-1.5 px-3 text-xs font-semibold transition-all active:scale-95 cursor-pointer";
+
+  return (
+    <div className="mt-5 rounded-lg border border-slate-200 dark:border-[#2B3542] bg-white dark:bg-[#181C23] p-3">
+      <div className="flex items-center justify-between min-h-[28px] mb-3 pb-2 border-b border-slate-200 dark:border-[#2B3542]">
+        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+          Remark
+        </h4>
+        {!editing && saved && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className={`${btnBase} border border-slate-300 dark:border-[#384250] text-slate-600 dark:text-[#A8B0BA] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252C36]`}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+
+      {editing || !saved ? (
+        <div className="space-y-3">
+          <textarea
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (!editing) setEditing(true);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            maxLength={REMARK_MAX}
+            rows={3}
+            placeholder="Write a remark…"
+            className="w-full resize-none rounded-lg border border-slate-300 dark:border-[#2B323D] bg-white dark:bg-[#181D24] text-xs text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 p-2.5 focus:outline-none focus:border-[#388AEB] select-text"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(MISTAKE_TEXT);
+                setEditing(true);
+              }}
+              className={`${btnBase} border border-[#4C9FE8]/40 bg-[#EAF4FF] dark:bg-[#13273D] hover:bg-[#DCEEFF] dark:hover:bg-[#1A3350] text-[#287FC5] dark:text-[#4CA5FF]`}
+            >
+              Cleared by mistake
+            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                {draft.length}/{REMARK_MAX}
+              </span>
+              {(editing || draft) && (
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className={`${btnBase} border border-slate-300 dark:border-[#384250] text-slate-600 dark:text-[#A8B0BA] hover:bg-slate-100 dark:hover:bg-[#252C36]`}
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!draft.trim() || !storageKey}
+                className={`${btnBase} bg-[#4C9FE8] hover:bg-[#398BD5] text-white font-bold shadow disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-[#4C9FE8]/40 bg-[#EAF4FF] dark:bg-[#13273D] p-3">
+          <p className="text-xs leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap break-words select-text">
+            {saved.text}
+          </p>
+          <p className="mt-2 text-[10px] text-slate-500 dark:text-[#8A94A6]">
+            Saved {new Date(saved.savedAt).toLocaleString()}
+          </p>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { SlidersHorizontal } from "lucide-react";
 
@@ -28,6 +28,121 @@ const FilterBar = () => {
 
 export default FilterBar;
 
+// Close a popover on outside click or Escape
+const useDismiss = (
+  ref: React.RefObject<HTMLElement>,
+  isOpen: boolean,
+  close: () => void,
+) => {
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onPointerDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) close();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen, ref, close]);
+};
+
+const TRIGGER_BASE =
+  "bg-white dark:bg-[#181D24] border rounded-lg px-2.5 py-1 xl:px-3 xl:py-1.5 text-[11px] xl:text-xs font-semibold cursor-pointer shadow-xs transition-colors flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#388AEB]/50";
+const TRIGGER_OPEN =
+  "border-[#388AEB] text-[#287FC5] dark:text-[#4CA5FF]";
+const TRIGGER_CLOSED =
+  "border-slate-300 dark:border-[#2B323D] text-slate-800 dark:text-white hover:border-slate-400 dark:hover:border-[#3E4755]";
+
+// CUSTOM DROPDOWN COMPONENT
+const CustomDropdown = ({ options, value, onChange, label }: any) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const close = React.useCallback(() => setIsOpen(false), []);
+
+  useDismiss(dropdownRef, isOpen, close);
+
+  return (
+    <div className="flex items-center gap-2 shrink-0">
+      {label && (
+        <span className="hidden xl:inline text-xs font-medium text-slate-500 dark:text-[#A8B0BA]">
+          {label}
+        </span>
+      )}
+
+      <div className="relative" ref={dropdownRef}>
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          className={`${TRIGGER_BASE} justify-between min-w-[116px] ${
+            isOpen ? TRIGGER_OPEN : TRIGGER_CLOSED
+          }`}
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+        >
+          <span className="truncate">{value}</span>
+          <RxChevronDown
+            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+              isOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {isOpen && (
+          <div className="absolute left-0 top-full mt-2 w-60 max-w-[calc(100vw-32px)] bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150">
+            <div className="pb-1.5 mb-3 border-b border-slate-200 dark:border-[#454B53]">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-[#D9DDE2] uppercase tracking-wider">
+                Sort Alerts
+              </h3>
+            </div>
+
+            <ul role="listbox" className="list-none m-0 p-0 space-y-1.5">
+              {options.map((option: any) => {
+                const selected = value === option.label;
+                return (
+                  <li key={option.value} role="presentation">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        onChange(option.value);
+                        setIsOpen(false);
+                      }}
+                      className={`w-full flex items-center rounded-lg py-2 px-2.5 text-xs font-medium text-left whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#388AEB]/50 ${
+                        selected
+                          ? "bg-[#EAF4FF] dark:bg-[#13273D] text-[#287FC5] dark:text-[#4CA5FF] border border-[#4C9FE8]/40"
+                          : "bg-slate-100 dark:bg-[#222832] text-slate-600 dark:text-[#A8B0BA] border border-transparent hover:bg-slate-200 dark:hover:bg-[#2A313C]"
+                      }`}
+                    >
+                      <span
+                        className={`w-3.5 h-3.5 border rounded mr-2 shrink-0 flex items-center justify-center ${
+                          selected
+                            ? "bg-[#4C9FE8] border-[#4C9FE8] text-white text-[9px] font-bold"
+                            : "border-slate-400 dark:border-slate-500"
+                        }`}
+                      >
+                        {selected ? "✓" : ""}
+                      </span>
+                      <span>{option.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // SORT BY
 const SortBy = () => {
   const dispatch = useDispatch();
@@ -37,32 +152,26 @@ const SortBy = () => {
     (state: RootState) => state.FodReducer.filters,
   );
 
+  const sortOptions = [
+    { value: "latest", label: t("latest") },
+    { value: "oldest", label: t("oldest") },
+    { value: "riskHighToLow", label: t("risk-highest") },
+    { value: "riskLowToHigh", label: t("risk-lowest") },
+    { value: "biggestTosmallest", label: t("size-largest") },
+    { value: "smallestTobiggest", label: t("size-smallest") },
+    { value: "nearestFirst", label: t("distance-nearest") },
+  ];
+
+  const currentLabel =
+    sortOptions.find((opt) => opt.value === sortby)?.label || t("latest");
+
   return (
-    <div className="flex items-center gap-2 shrink-0">
-      <span className="hidden xl:inline text-xs font-medium text-slate-500 dark:text-[#A8B0BA]">
-        {t("sort-by")}
-      </span>
-
-      <div className="relative">
-        <select
-          onChange={(e) => dispatch(set_SortBy(e.target.value))}
-          value={sortby}
-          className="bg-white dark:bg-[#181D24] text-slate-800 dark:text-white border border-slate-300 dark:border-[#2B323D] hover:border-slate-400 dark:hover:border-[#3E4755] rounded-lg pl-2.5 pr-7 py-1 xl:pl-3 xl:pr-8 xl:py-1.5 text-[11px] xl:text-xs font-semibold appearance-none cursor-pointer shadow-xs focus:outline-none focus:border-[#388AEB] transition-colors"
-        >
-          <option value="latest">{t("latest")}</option>
-          <option value="oldest">{t("oldest")}</option>
-          <option value="riskHighToLow">{t("risk-highest")}</option>
-          <option value="riskLowToHigh">{t("risk-lowest")}</option>
-          <option value="biggestTosmallest">{t("size-largest")}</option>
-          <option value="smallestTobiggest">{t("size-smallest")}</option>
-          <option value="nearestFirst">{t("distance-nearest")}</option>
-        </select>
-
-        <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center px-2 text-slate-500 dark:text-[#7E8691]">
-          <RxChevronDown className="w-3.5 h-3.5" />
-        </div>
-      </div>
-    </div>
+    <CustomDropdown
+      options={sortOptions}
+      value={currentLabel}
+      onChange={(value: string) => dispatch(set_SortBy(value))}
+      label={t("sort-by")}
+    />
   );
 };
 
@@ -242,19 +351,23 @@ const Filters = () => {
     setToolTipVisibility(false);
   };
 
+  const filterRef = useRef<HTMLDivElement>(null);
+  const closeFilters = React.useCallback(() => setToolTipVisibility(false), []);
+  useDismiss(filterRef, isToolTipOpen, closeFilters);
+
   return (
-    <div className="relative shrink-0">
+    <div className="relative shrink-0" ref={filterRef}>
       <button
         type="button"
         onClick={() => setToolTipVisibility(!isToolTipOpen)}
-        className={`bg-white dark:bg-[#181D24] border rounded-lg px-2.5 py-1 xl:px-3.5 xl:py-1.5 text-[11px] xl:text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
-          isToolTipOpen
-            ? "border-[#388AEB] text-[#287FC5] dark:text-[#4CA5FF]"
-            : "border-slate-300 dark:border-[#2B323D] hover:border-slate-400 dark:hover:border-[#3E4755] text-slate-700 dark:text-slate-300"
+        aria-haspopup="dialog"
+        aria-expanded={isToolTipOpen}
+        className={`${TRIGGER_BASE} ${
+          isToolTipOpen ? TRIGGER_OPEN : TRIGGER_CLOSED
         }`}
       >
         <SlidersHorizontal
-          size={17}
+          size={14}
           strokeWidth={2.2}
           className="shrink-0"
         />
@@ -262,7 +375,7 @@ const Filters = () => {
       </button>
 
       {isToolTipOpen && (
-        <div className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-32px)] bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150">
+        <div role="dialog" aria-label="Filter alert classes" className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-32px)] bg-white dark:bg-[#1C222A] border border-slate-200 dark:border-[#454B53] text-slate-800 dark:text-white rounded-xl shadow-2xl p-4 z-50 animate-in fade-in duration-150">
           <ClassForm
             classes={classes}
             formData={formData}

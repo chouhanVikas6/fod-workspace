@@ -13,7 +13,7 @@ import { RootState } from "@/store";
 import { reset_ClearedDetailedViewFod } from "@/store/slices/clearedFodDetailView-slice";
 import { reset_DetailedViewFod } from "@/store/slices/fodDetailesView-slice";
 import { setFodFinalReview } from "@/store/actions/WebCam";
-import { reset_MapState } from "@/store/slices/mapReducer-slice";
+import { reset_MapState, set_Mapview } from "@/store/slices/mapReducer-slice";
 import { reset_SelectedFod } from "@/store/slices/selectedFod-slice";
 import { resetSideBarLists } from "@/store/slices/webCam-slice";
 import { useEffect, useState } from "react";
@@ -70,7 +70,18 @@ const MissionControl = () => {
     dispatch(reset_ClearedDetailedViewFod());
     dispatch(resetSideBarLists());
     dispatch(reset_MapState());
+    // Collectors land on the Map by default.
+    if (normalizeRole(Auth.getCurrentUser()?.role) === "COLLECTOR") {
+      dispatch(set_Mapview());
+    }
   }, [missionState?.missionNumber, dispatch]);
+
+  // Role may resolve after the mission opened (async user fetch).
+  useEffect(() => {
+    if (userRole === "COLLECTOR") {
+      dispatch(set_Mapview());
+    }
+  }, [userRole, dispatch]);
   const webCamState = useSelector((store: RootState) => store.WebCam);
   const isSidebarVisible = useSelector(
     (store: RootState) => store.SelectedFod.isSidebarVisible,
@@ -258,7 +269,7 @@ const MissionControl = () => {
                 {tab === "dashboard" && (
                   <div key="tab-dashboard" className="h-full w-full zoid-fade-slide">
                     <ErrorBoundary name="FOD Panel">
-                      <FodPanel open={true} reserveRightMenu />
+                      <FodPanel open={true} />
                     </ErrorBoundary>
         
             </div>
@@ -297,7 +308,7 @@ const MissionControl = () => {
 
             <ClearedFodDetailView />
             {isOpen ? <DetailedView /> : <></>}
-            {(tab === "dashboard" || isMapOpen) && (
+            {isMapOpen && (
               <FodCategoryAndDetail key={missionState.missionNumber} />
             )}
           </div>

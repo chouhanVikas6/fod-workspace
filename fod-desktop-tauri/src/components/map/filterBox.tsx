@@ -18,7 +18,7 @@ const FILTER_OPTIONS = [
   { key: "CLEARED", label: "Cleared Alerts", boxColor: "bg-[#4C9FE8]", textColor: "text-[#4C9FE8]" },
   { key: "REJECTED", label: "Rejected Alerts", boxColor: "bg-[#D51F32]", textColor: "text-[#D51F32]" },
   { key: "NEW", label: "New Alerts", boxColor: "bg-yellow-500", textColor: "text-yellow-500" },
-  { key: "MISSED", label: "Missed Alerts", boxColor: "bg-orange-500", textColor: "text-orange-500" },
+  { key: "MISSED", label: "Out of Boundary", boxColor: "bg-orange-500", textColor: "text-orange-500" },
 ];
 
 export default function FilterBox() {

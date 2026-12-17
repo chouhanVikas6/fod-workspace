@@ -14,7 +14,7 @@ const toCardinal = (deg: number) => {
   return CARDINALS[Math.floor((norm + 22.5) / 45) % 8];
 };
 
-const HealthBar = () => {
+const HealthBar = ({ hidden = false }: { hidden?: boolean }) => {
   useSSE("/api/sse/health-data");
   const dispatch = useDispatch();
 
@@ -314,6 +314,9 @@ const HealthBar = () => {
 
   const statusButtonClass =
     "rounded-lg px-2 py-1.5 lg:px-2.5 flex items-center gap-1.5 lg:gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#373C43]/50 transition-all cursor-pointer focus:outline-none whitespace-nowrap";
+
+  // Keep data feeds (SSE / polling) alive, but render nothing when hidden.
+  if (hidden) return null;
 
   return (
     <div className="healthbar-container relative flex items-center justify-end gap-0.5 lg:gap-2 h-full min-w-0 select-none">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { RxAvatar, RxChevronDown, RxPerson, RxExit, RxCross2, RxGear } from "react-icons/rx";
+import { RxAvatar, RxChevronDown, RxPerson, RxExit, RxCross2, RxGear, RxReload } from "react-icons/rx";
 import { Auth, UserProfile, getUserDisplayName } from "@/utils/auth";
 import { formatRoleLabel } from "@/utils/roles";
 
@@ -63,6 +63,17 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
     setIsProfileModalOpen(false);
     await Auth.logout();
     navigate("/login");
+  };
+
+  const handleRestart = () => {
+    setIsDropdownOpen(false);
+    // Reload the webview in place rather than killing/relaunching the whole
+    // process (app.restart()): a hard process restart races with the Vite
+    // dev server in dev mode (stale styles on the first restart, then
+    // ERR_CONNECTION_REFUSED on the next, since `tauri dev` tears the dev
+    // server down when the binary exits). A plain reload reinitializes the
+    // UI the same way in dev and in a production build.
+    window.location.reload();
   };
 
   const displayName = getUserDisplayName(user);
@@ -169,6 +180,15 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
                     <span className="font-medium">Setup</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="w-full flex items-center space-x-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#353A42] hover:text-[#5AA7EA] dark:hover:text-[#5AA7EA] transition-colors cursor-pointer"
+                >
+                  <RxReload className="w-4 h-4 text-slate-500 dark:text-[#8E95A2]" />
+                  <span className="font-medium">Restart</span>
+                </button>
 
                 <div className="my-1 border-t border-slate-200 dark:border-[#383D44]" />
 

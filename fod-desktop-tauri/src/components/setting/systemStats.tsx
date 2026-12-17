@@ -29,8 +29,17 @@ const toCardinal = (deg: number) => {
   return CARDINALS[Math.floor((norm + 22.5) / 45) % 8];
 };
 
+export type StatsSection = 'atc' | 'vehicle' | 'collector';
+
+const STATS_SECTIONS: { id: StatsSection; label: string; hint: string }[] = [
+  { id: 'vehicle', label: 'Vehicle', hint: 'Car telemetry, link and server temperature' },
+  { id: 'atc', label: 'ATC', hint: 'Air traffic control server health' },
+  { id: 'collector', label: 'Collector', hint: 'This device: battery and compass' },
+];
+
 export default function SystemStats() {
   const dispatch = useDispatch();
+  const [section, setSection] = useState<StatsSection>('vehicle');
   const theme = useSelector((store: RootState) => store.theme.theme);
   const isDark = theme === 'dark';
 
@@ -432,6 +441,44 @@ const renderGaugeRing = (
         </button>
       </div>
 
+      {/* Section switcher: Vehicle / ATC / Collector */}
+      <div className="mb-4">
+        <div
+          role="tablist"
+          aria-label="System stats sections"
+          className={`inline-flex rounded-lg border p-1 gap-1 ${
+            isDark ? 'bg-[#1F2328] border-[#333840]' : 'bg-slate-100 border-slate-200'
+          }`}
+        >
+          {STATS_SECTIONS.map((sec) => {
+            const active = section === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSection(sec.id)}
+                className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#388AEB]/50 ${
+                  active
+                    ? isDark
+                      ? 'bg-[#13273D] text-[#4CA5FF] border border-[#4C9FE8]/40'
+                      : 'bg-white text-[#287FC5] border border-[#4C9FE8]/40 shadow-xs'
+                    : isDark
+                      ? 'text-[#A8B0BA] border border-transparent hover:text-white'
+                      : 'text-slate-600 border border-transparent hover:text-slate-900'
+                }`}
+              >
+                {sec.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className={`text-[11px] mt-1.5 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
+          {STATS_SECTIONS.find((x) => x.id === section)?.hint}
+        </p>
+      </div>
+
       {/* Main Content Container */}
       <div
         className={`rounded-xl border p-4 space-y-4 ${
@@ -441,9 +488,10 @@ const renderGaugeRing = (
         {/* Top Metric Gauge Cards */}
         <div
           className={`grid grid-cols-1 sm:grid-cols-2 gap-3.5 ${
-            hasTabletBattery ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4'
+            section === 'vehicle' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
           }`}
         >
+          {section === 'vehicle' && (<>
           {/* Metric 1: Car Temperature */}
           <div
             className={`rounded-xl p-4 border flex items-center gap-3.5 transition-all ${
@@ -543,8 +591,55 @@ const renderGaugeRing = (
             </div>
           </div>
 
-          {/* Metric 5: Tablet Battery (shown when battery telemetry is available) */}
-          {hasTabletBattery && tabletBattery.percentage !== null && (
+          </>)}
+
+          {/* ATC metrics */}
+          {section === 'atc' && (<>
+            {[
+              { label: 'ATC Memory', pct: Math.round(atcHealth?.memory_pct || 0), sub: 'Memory in use' },
+              { label: 'ATC Storage', pct: Math.round(atcHealth?.disk_pct || 0), sub: 'Disk in use' },
+            ].map((m) => (
+              <div
+                key={m.label}
+                className={`rounded-xl p-4 border flex items-center gap-3.5 transition-all ${
+                  isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
+                }`}
+              >
+                {renderGaugeRing(
+                  m.pct,
+                  isAtcAvailable ? '#4C9FE8' : '#64748b',
+                  isAtcAvailable ? `${m.pct}%` : '—'
+                )}
+                <div>
+                  <div className={`text-xs font-medium ${isDark ? 'text-[#9EA4B0]' : 'text-slate-500'}`}>{m.label}</div>
+                  <div className={`text-lg font-bold tracking-tight mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {isAtcAvailable ? `${m.pct}%` : '—'}
+                  </div>
+                  <div className={`text-[11px] mt-1 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
+                    {isAtcAvailable ? m.sub : 'ATC unreachable'}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </>)}
+
+          {/* Collector: tablet battery fallback */}
+          {section === 'collector' && !(hasTabletBattery && tabletBattery.percentage !== null) && (
+            <div
+              className={`rounded-xl p-4 border flex items-center gap-3.5 transition-all ${
+                isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
+              }`}
+            >
+              {renderGaugeRing(0, '#64748b', '—')}
+              <div>
+                <div className={`text-xs font-medium ${isDark ? 'text-[#9EA4B0]' : 'text-slate-500'}`}>Device Battery</div>
+                <div className={`text-[11px] mt-1 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>No battery telemetry</div>
+              </div>
+            </div>
+          )}
+
+          {/* Metric 5: Tablet Battery (collector device) */}
+          {section === 'collector' && hasTabletBattery && tabletBattery.percentage !== null && (
             <div
               className={`rounded-xl p-4 border flex items-center gap-3.5 transition-all ${
                 isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
@@ -574,6 +669,7 @@ const renderGaugeRing = (
         </div>
 
         {/* Connections */}
+        {section !== 'collector' && (
         <div
           className={`rounded-xl p-4 border flex flex-col justify-between transition-all ${
             isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
@@ -583,8 +679,9 @@ const renderGaugeRing = (
             Connections
           </h2>
 
-          <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 ${isDark ? 'divide-[#383D44]' : 'divide-slate-200'}`}>
+          <div className={`grid grid-cols-1 gap-4 divide-y md:divide-y-0 ${isDark ? 'divide-[#383D44]' : 'divide-slate-200'}`}>
             {/* Car */}
+            {section === 'vehicle' && (
             <div className="flex items-center justify-between py-2">
               <div>
                 <div className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>Car</div>
@@ -612,7 +709,10 @@ const renderGaugeRing = (
               </div>
             </div>
 
+            )}
+
             {/* ATC */}
+            {section === 'atc' && (
             <div className="flex items-center justify-between py-2">
               <div>
                 <div className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>ATC</div>
@@ -635,11 +735,14 @@ const renderGaugeRing = (
                 <span>{isAtcAvailable ? 'Available' : 'Unavailable'}</span>
               </div>
             </div>
+            )}
           </div>
         </div>
+        )}
       </div>
 
-      {/* Compass & Magnetometer Section */}
+      {/* Compass & Magnetometer Section (collector device) */}
+      {section === 'collector' && (
       <div className="mt-5">
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -991,7 +1094,10 @@ const renderGaugeRing = (
         </div>
       </div>
 
-      {/* Dedicated Temperatures Section (extensible for Car servers & ATC temps) */}
+      )}
+
+      {/* Dedicated Temperatures Section */}
+      {section !== 'collector' && (
       <div className="mt-5">
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -999,7 +1105,7 @@ const renderGaugeRing = (
               Temperatures
             </h2>
             <p className={`text-xs mt-0.5 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
-              Thermal telemetry across Car servers and ATC nodes
+              {section === 'vehicle' ? 'Thermal telemetry of the vehicle compute node' : 'Thermal telemetry of the ATC server'}
             </p>
           </div>
         </div>
@@ -1011,7 +1117,7 @@ const renderGaugeRing = (
         >
           {/* Per-Server Temperature Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {temperatureNodes.map((node) => {
+            {temperatureNodes.filter((node) => (section === 'vehicle' ? node.id === 'car-server' : node.id === 'atc-server')).map((node) => {
               const badge = getTempBadge(node.tempC, node.online);
               const pct = node.tempC !== null ? (node.tempC / 100) * 100 : 0;
               const ringLabel = node.tempC !== null ? `${Math.round(node.tempC)}°` : '—';
@@ -1045,7 +1151,8 @@ const renderGaugeRing = (
             })}
           </div>
 
-          {/* Temperature – last 60 min */}
+          {/* Temperature – last 60 min (vehicle) */}
+          {section === 'vehicle' && (
           <div
             className={`rounded-xl p-4 border flex flex-col justify-between transition-all ${
               isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
@@ -1089,8 +1196,10 @@ const renderGaugeRing = (
               </svg>
             </div>
           </div>
+          )}
         </div>
       </div>
+      )}
     </div>
   );
 }
