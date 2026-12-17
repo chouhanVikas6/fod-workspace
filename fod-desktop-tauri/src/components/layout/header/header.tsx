@@ -36,7 +36,7 @@ const Header = ({ onOpenSetup }: { onOpenSetup?: () => void }) => {
       </div>
 
       {/* Centered Health status */}
-      <div className="flex-1 min-w-0 flex items-center justify-center lg:justify-end h-full px-1 sm:px-3 lg:pr-4">
+      <div className="flex-1 min-w-0 flex items-center justify-end h-full px-1 sm:px-3 lg:pr-4">
         {/* HealthBar stays mounted (hidden) so its SSE/polling feeds keep running */}
         <HealthBar hidden />
         <SelfStatus />

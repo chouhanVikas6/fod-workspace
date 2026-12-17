@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import axiosClient from "@/utils/axios";
 import { Auth } from "@/utils/auth";
-import { normalizeRole } from "@/utils/roles";
+import { isAdminOrAboveRole, normalizeRole } from "@/utils/roles";
 
 const hasLink = (list: any, prefix: string) =>
   Array.isArray(list) &&
@@ -51,6 +51,7 @@ const StatusItem = ({
   mono,
   badge,
   details,
+  summary,
 }: {
   label: string;
   icon: React.ReactNode;
@@ -59,6 +60,7 @@ const StatusItem = ({
   mono?: boolean;
   badge?: string;
   details?: { name: string; sub?: string; ok: boolean }[];
+  summary?: string;
 }) => (
   <div
     className="group relative flex items-center gap-2.5 px-3 lg:px-6 whitespace-nowrap cursor-default"
@@ -78,10 +80,15 @@ const StatusItem = ({
     {/* Status shown on hover / keyboard focus */}
     <div
       role="tooltip"
-      className="pointer-events-none absolute right-0 top-full mt-2 z-[100] opacity-0 translate-y-1 transition duration-150 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 rounded-lg border border-slate-200 dark:border-[#373C43] bg-white dark:bg-[#292D33] px-3 py-2 shadow-xl text-xs"
+      className="pointer-events-none absolute right-0 top-full mt-2 z-[100] opacity-0 translate-y-1 transition duration-150 group-hover:opacity-100 group-hover:translate-y-0 group-focus:opacity-100 group-focus:translate-y-0 rounded-lg border border-slate-200 dark:border-[#373C43] bg-white dark:bg-[#292D33] px-3 py-2 shadow-xl text-xs"
     >
       {details && details.length > 0 ? (
         <div className="flex min-w-[190px] flex-col gap-2">
+          {summary && (
+            <div className="border-b border-slate-200 pb-2 text-[11px] font-semibold text-slate-600 dark:border-[#373C43] dark:text-[#A8B0BA]">
+              {summary}
+            </div>
+          )}
           {details.map((d) => (
             <div key={d.name} className="flex items-center justify-between gap-6">
               <div className="flex items-center gap-2">
@@ -143,6 +150,8 @@ const SelfStatus = () => {
     normalizeRole(Auth.getCurrentUser()?.role)
   );
   const isCollector = role === "COLLECTOR";
+  // Admin / ATC PC: its own machine is the ATC, so an ATC tab would always be "connected".
+  const isAtcUser = isAdminOrAboveRole(role);
 
   useEffect(() => {
     let mounted = true;
@@ -210,34 +219,61 @@ const SelfStatus = () => {
     Number.isFinite(gps.lat) &&
     Number.isFinite(gps.lon);
 
+  const commLink = vehicleOk ? "Car" : atcOk ? "ATC" : null;
+
+  const tabletItem = (
+    <StatusItem
+      label="Tablet"
+      icon={<TabletIcon />}
+      ok={hasCoords}
+      mono={hasCoords}
+      text={
+        hasCoords
+          ? `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}`
+          : "No GPS fix"
+      }
+    />
+  );
+
+  if (isCollector) {
+    return (
+      <div className="flex items-center justify-end h-full min-w-0 select-none">
+        <StatusItem
+          label="Comm"
+          icon={<SignalIcon />}
+          ok={Boolean(commLink)}
+          text={commLink ? `Connected via ${commLink}` : "Not connected"}
+          summary={
+            commLink
+              ? `Connected via ${commLink}${vehicleOk && atcOk ? " (ATC also reachable)" : ""}`
+              : "No link to Car or ATC"
+          }
+          details={[
+            { name: "Car", ok: vehicleOk },
+            { name: "ATC", ok: atcOk },
+          ]}
+        />
+        <Divider />
+        {tabletItem}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center justify-end h-full min-w-0 select-none">
-      {/* Collector sees only the Tablet status */}
-      {!isCollector && (
+      {!isAtcUser && (
         <>
-      <StatusItem
-        label="ATC"
-        icon={<SignalIcon />}
-        ok={atcOk}
-        text={atcOk ? "Connected" : "Not connected"}
-      />
+          <StatusItem
+            label="ATC"
+            icon={<SignalIcon />}
+            ok={atcOk}
+            text={atcOk ? "Connected" : "Not connected"}
+          />
           <Divider />
         </>
       )}
-      <StatusItem
-        label="Tablet"
-        icon={<TabletIcon />}
-        ok={hasCoords}
-        mono={hasCoords}
-        text={
-          hasCoords
-            ? `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}`
-            : "No GPS fix"
-        }
-      />
-      {!isCollector && (
-        <>
-          <Divider />
+      {tabletItem}
+      <Divider />
       <StatusItem
         label="Vehicle"
         icon={<CarIcon />}
@@ -246,8 +282,6 @@ const SelfStatus = () => {
         badge={multiVehicle ? `${onlineCount}/${vehicles.length}` : undefined}
         details={multiVehicle ? vehicles : undefined}
       />
-        </>
-      )}
     </div>
   );
 };

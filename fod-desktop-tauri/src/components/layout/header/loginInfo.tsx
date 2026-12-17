@@ -83,10 +83,10 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
 
   return (
     <>
-      <div className="flex h-full items-center justify-end gap-1.5 px-1 flex-shrink-0 select-none">
+      <div className="flex h-full items-center justify-end gap-1 min-[1500px]:gap-1.5 px-1 flex-shrink-0 select-none">
   {/* Date & Time */}
-  <div className="flex flex-col justify-center items-end text-right whitespace-nowrap leading-tight px-1.5">
-    <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+  <div className="flex flex-col justify-center items-end text-right whitespace-nowrap leading-tight px-1 min-[1500px]:px-1.5">
+    <span className="text-[13px] min-[1500px]:text-sm font-bold text-slate-900 dark:text-white">
       {date.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
@@ -94,7 +94,7 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
       })}
     </span>
 
-    <span className="text-[11px] text-slate-500 dark:text-[#8C939C] font-medium mt-0.5">
+    <span className="text-[10px] min-[1500px]:text-[11px] text-slate-500 dark:text-[#8C939C] font-medium mt-0.5">
       {date.toLocaleDateString("en-GB", {
         day: "numeric",
         month: "short",
@@ -111,20 +111,20 @@ const LoginInfo: React.FC<{ onOpenSetup?: () => void }> = ({ onOpenSetup }) => {
     <button
       type="button"
       onClick={() => setIsDropdownOpen((prev) => !prev)}
-      className="flex items-center space-x-2 px-1.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#373C43]/50 active:bg-slate-200 dark:active:bg-[#373C43] transition-colors focus:outline-none"
+      className="flex items-center space-x-1.5 min-[1500px]:space-x-2 px-1 min-[1500px]:px-1.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#373C43]/50 active:bg-slate-200 dark:active:bg-[#373C43] transition-colors focus:outline-none"
       aria-haspopup="true"
       aria-expanded={isDropdownOpen}
       title="User menu"
     >
-      <div className="w-8 h-8 rounded-full border-[1.5px] border-[#4B9BE2] flex items-center justify-center text-[#4B9BE2] shrink-0">
-        <RxPerson className="w-4 h-4" />
+      <div className="w-7 h-7 min-[1500px]:w-8 min-[1500px]:h-8 rounded-full border-[1.5px] border-[#4B9BE2] flex items-center justify-center text-[#4B9BE2] shrink-0">
+        <RxPerson className="w-3.5 h-3.5 min-[1500px]:w-4 min-[1500px]:h-4" />
       </div>
 
       <div className="flex flex-col items-start text-left leading-tight">
-        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+        <span className="text-xs min-[1500px]:text-sm font-semibold text-slate-900 dark:text-white">
           {userLoginName || displayName || "User1"}
         </span>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-[#8C939C]">
+        <span className="text-[9px] min-[1500px]:text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-[#8C939C]">
           {userRole}
         </span>
       </div>
