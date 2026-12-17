@@ -367,7 +367,7 @@ const HealthBar = ({ hidden = false }: { hidden?: boolean }) => {
           <line x1="12" y1="18" x2="12" y2="18.01" strokeWidth="2.5" />
         </svg>
         <span className="text-[10px] lg:text-[11px] font-bold tracking-wide lg:tracking-wider uppercase">
-          TABLET
+          GNSS
         </span>
        
       </button>

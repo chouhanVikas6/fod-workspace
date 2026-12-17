@@ -7,15 +7,16 @@ use tokio::sync::{watch, RwLock};
 
 pub const VIRTUAL_BASE_PORT: &str = "/tmp/zoid-rtk-base";
 pub const VIRTUAL_ROVER_PORT: &str = "/tmp/zoid-rtk-rover";
+pub const VIRTUAL_TABLET_PORT: &str = "/tmp/zoid-rtk-tablet";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GpsBusRole {
     /// Emulates a u-blox ZED-X20P RTK Base Station on `/tmp/zoid-rtk-base` (for ATC).
     Base,
-    /// Emulates a u-blox ZED-X20P RTK Rover on `/tmp/zoid-rtk-rover` (for Car / Desktop).
+    /// Emulates u-blox ZED-X20P RTK Rovers on `/tmp/zoid-rtk-rover` (Car) and `/tmp/zoid-rtk-tablet` (Desktop/Collector).
     Rover,
-    /// Runs both virtual Base and Rover buses simultaneously (single-machine full-stack testing).
+    /// Runs Base, Car Rover, and Tablet Rover virtual buses simultaneously (single-machine full-stack testing).
     Both,
 }
 
@@ -193,8 +194,10 @@ pub struct GpsBusStatus {
     pub role: GpsBusRole,
     pub base_port_path: Option<String>,
     pub rover_port_path: Option<String>,
+    pub tablet_port_path: Option<String>,
     pub base_pty_target: Option<String>,
     pub rover_pty_target: Option<String>,
+    pub tablet_pty_target: Option<String>,
     pub effective_scenario: GpsScenario,
     pub current_lat: f64,
     pub current_lon: f64,
@@ -220,8 +223,10 @@ impl Default for GpsBusStatus {
             role: GpsBusRole::default(),
             base_port_path: None,
             rover_port_path: None,
+            tablet_port_path: None,
             base_pty_target: None,
             rover_pty_target: None,
+            tablet_pty_target: None,
             effective_scenario: GpsScenario::RtkFixed,
             current_lat: default_lat(),
             current_lon: default_lon(),
@@ -813,8 +818,10 @@ async fn run_unix_bus_loop(
 ) {
     let mut base_pty: Option<VirtualSerialPort> = None;
     let mut rover_pty: Option<VirtualSerialPort> = None;
+    let mut tablet_pty: Option<VirtualSerialPort> = None;
     let mut base_scanner = InboundScanner::new();
     let mut rover_scanner = InboundScanner::new();
+    let mut tablet_scanner = InboundScanner::new();
 
     let mut last_rover_emit = Instant::now() - Duration::from_secs(10);
     let mut last_base_emit = Instant::now() - Duration::from_secs(10);
@@ -859,6 +866,15 @@ async fn run_unix_bus_loop(
             rover_pty = None;
         }
 
+        if want_rover && tablet_pty.is_none() {
+            match VirtualSerialPort::create(VIRTUAL_TABLET_PORT) {
+                Ok(p) => tablet_pty = Some(p),
+                Err(e) => port_error = Some(e),
+            }
+        } else if !want_rover && tablet_pty.is_some() {
+            tablet_pty = None;
+        }
+
         // 2. Poll inbound traffic on Base PTY (UBX-MON-VER / UBX-CFG-VALSET)
         let mut mon_ver_inc = 0u64;
         let mut cfg_ack_inc = 0u64;
@@ -879,28 +895,33 @@ async fn run_unix_bus_loop(
             }
         }
 
-        // 3. Poll inbound traffic on Rover PTY (UBX-MON-VER / UBX-CFG-VALSET / RTCM3)
-        if let Some(ref pty) = rover_pty {
-            let n = pty.read_nonblocking(&mut read_buf);
-            if n > 0 {
-                let ev = rover_scanner.push(&read_buf[..n]);
-                for _ in 0..ev.mon_ver_polls {
-                    pty.write_nonblocking(&build_ubx_mon_ver_zed_x20p());
-                    mon_ver_inc += 1;
-                }
-                for _ in 0..ev.cfg_valsets {
-                    pty.write_nonblocking(&build_ubx_ack_ack(0x06, 0x8A));
-                    cfg_ack_inc += 1;
-                }
-                if ev.rtcm3_frames > 0 {
-                    rtcm_rx_inc += ev.rtcm3_frames;
-                    let now = Instant::now();
-                    if rtcm_rx_started.is_none()
-                        || last_rtcm_rx.is_some_and(|t| t.elapsed() > Duration::from_secs(5))
-                    {
-                        rtcm_rx_started = Some(now);
+        // 3. Poll inbound traffic on Car Rover and Tablet Rover PTYs (UBX-MON-VER / UBX-CFG-VALSET / RTCM3)
+        for (pty_opt, scanner) in [
+            (&rover_pty, &mut rover_scanner),
+            (&tablet_pty, &mut tablet_scanner),
+        ] {
+            if let Some(ref pty) = pty_opt {
+                let n = pty.read_nonblocking(&mut read_buf);
+                if n > 0 {
+                    let ev = scanner.push(&read_buf[..n]);
+                    for _ in 0..ev.mon_ver_polls {
+                        pty.write_nonblocking(&build_ubx_mon_ver_zed_x20p());
+                        mon_ver_inc += 1;
                     }
-                    last_rtcm_rx = Some(now);
+                    for _ in 0..ev.cfg_valsets {
+                        pty.write_nonblocking(&build_ubx_ack_ack(0x06, 0x8A));
+                        cfg_ack_inc += 1;
+                    }
+                    if ev.rtcm3_frames > 0 {
+                        rtcm_rx_inc += ev.rtcm3_frames;
+                        let now = Instant::now();
+                        if rtcm_rx_started.is_none()
+                            || last_rtcm_rx.is_some_and(|t| t.elapsed() > Duration::from_secs(5))
+                        {
+                            rtcm_rx_started = Some(now);
+                        }
+                        last_rtcm_rx = Some(now);
+                    }
                 }
             }
         }
@@ -979,9 +1000,9 @@ async fn run_unix_bus_loop(
             cfg.scenario
         };
 
-        // 6. Emit Rover stream (UBX-NAV-PVT + $GNGGA + $GNRMC)
+        // 6. Emit Rover stream (UBX-NAV-PVT + $GNGGA + $GNRMC) to both Car Rover & Tablet Rover PTYs
         let rover_period = Duration::from_millis((1000.0 / cfg.rate_hz.clamp(1.0, 10.0)).round() as u64);
-        if let Some(ref pty) = rover_pty {
+        if rover_pty.is_some() || tablet_pty.is_some() {
             if last_rover_emit.elapsed() >= rover_period {
                 last_rover_emit = Instant::now();
 
@@ -1045,15 +1066,26 @@ async fn run_unix_bus_loop(
                         sats,
                         hdop,
                     );
-                    pty.write_nonblocking(&pvt);
+                    if let Some(ref pty) = rover_pty {
+                        pty.write_nonblocking(&pvt);
+                    }
+                    if let Some(ref pty) = tablet_pty {
+                        pty.write_nonblocking(&pvt);
+                    }
                     ubx_inc += 1;
                 }
 
                 if cfg.emit_nmea {
                     let gga = build_nmea_gga(sim_lat, sim_lon, sim_alt, gga_q, sats, hdop);
                     let rmc = build_nmea_rmc(sim_lat, sim_lon, speed_kmh, heading, rmc_status, rmc_mode);
-                    pty.write_nonblocking(gga.as_bytes());
-                    pty.write_nonblocking(rmc.as_bytes());
+                    if let Some(ref pty) = rover_pty {
+                        pty.write_nonblocking(gga.as_bytes());
+                        pty.write_nonblocking(rmc.as_bytes());
+                    }
+                    if let Some(ref pty) = tablet_pty {
+                        pty.write_nonblocking(gga.as_bytes());
+                        pty.write_nonblocking(rmc.as_bytes());
+                    }
                     nmea_inc += 2;
                     new_gga = Some(gga.trim().to_string());
                     new_rmc = Some(rmc.trim().to_string());
@@ -1071,12 +1103,14 @@ async fn run_unix_bus_loop(
         // 7. Update shared status snapshot
         {
             let mut st = status_arc.write().await;
-            st.running = base_pty.is_some() || rover_pty.is_some();
+            st.running = base_pty.is_some() || rover_pty.is_some() || tablet_pty.is_some();
             st.role = cfg.role;
             st.base_port_path = base_pty.as_ref().map(|p| p.symlink_path.clone());
             st.rover_port_path = rover_pty.as_ref().map(|p| p.symlink_path.clone());
+            st.tablet_port_path = tablet_pty.as_ref().map(|p| p.symlink_path.clone());
             st.base_pty_target = base_pty.as_ref().map(|p| p.slave_target.clone());
             st.rover_pty_target = rover_pty.as_ref().map(|p| p.slave_target.clone());
+            st.tablet_pty_target = tablet_pty.as_ref().map(|p| p.slave_target.clone());
             st.effective_scenario = effective_scenario;
             st.ubx_frames_sent = st.ubx_frames_sent.saturating_add(ubx_inc);
             st.nmea_sentences_sent = st.nmea_sentences_sent.saturating_add(nmea_inc);
@@ -1121,9 +1155,10 @@ async fn run_unix_bus_loop(
         }
     }
 
-    // Explicit drop cleans up /tmp/zoid-rtk-base and /tmp/zoid-rtk-rover symlinks immediately.
+    // Explicit drop cleans up /tmp/zoid-rtk-base, /tmp/zoid-rtk-rover, and /tmp/zoid-rtk-tablet symlinks immediately.
     drop(base_pty);
     drop(rover_pty);
+    drop(tablet_pty);
 }
 
 #[cfg(test)]
