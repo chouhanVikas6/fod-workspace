@@ -37,8 +37,10 @@ export interface GpsBusStatus {
   role: GpsBusRole;
   base_port_path: string | null;
   rover_port_path: string | null;
+  tablet_port_path: string | null;
   base_pty_target: string | null;
   rover_pty_target: string | null;
+  tablet_pty_target: string | null;
   effective_scenario: GpsScenario;
   current_lat: number;
   current_lon: number;
@@ -206,8 +208,8 @@ export default function GpsBusTab() {
               },
               {
                 id: 'rover' as GpsBusRole,
-                title: 'RTK Rover (Car / Desktop)',
-                desc: 'Casts UBX NAV-PVT + $GNGGA/$GNRMC on /tmp/zoid-rtk-rover',
+                title: 'RTK Rover (Car + Tablet)',
+                desc: 'Casts UBX NAV-PVT + $GNGGA/$GNRMC on /tmp/zoid-rtk-rover (Car) and /tmp/zoid-rtk-tablet (Desktop)',
               },
               {
                 id: 'both' as GpsBusRole,
@@ -238,20 +240,28 @@ export default function GpsBusTab() {
         </div>
 
         {/* Active Virtual Port Readout */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 font-mono text-[11px]">
-          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#080c14] border border-slate-200 dark:border-[#1e293b] flex items-center justify-between">
-            <span className="text-slate-500">Base Bus (ATC):</span>
-            <span className={status.base_port_path ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 font-mono text-[11px]">
+          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#080c14] border border-slate-200 dark:border-[#1e293b] flex items-center justify-between gap-2">
+            <span className="text-slate-500 shrink-0">Base Bus (ATC):</span>
+            <span className={status.base_port_path ? 'text-emerald-600 dark:text-emerald-400 truncate' : 'text-slate-400'}>
               {status.base_port_path
                 ? `${status.base_port_path} → ${status.base_pty_target ?? ''}`
                 : 'inactive'}
             </span>
           </div>
-          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#080c14] border border-slate-200 dark:border-[#1e293b] flex items-center justify-between">
-            <span className="text-slate-500">Rover Bus (Car/Desktop):</span>
-            <span className={status.rover_port_path ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#080c14] border border-slate-200 dark:border-[#1e293b] flex items-center justify-between gap-2">
+            <span className="text-slate-500 shrink-0">Rover Bus (Car):</span>
+            <span className={status.rover_port_path ? 'text-emerald-600 dark:text-emerald-400 truncate' : 'text-slate-400'}>
               {status.rover_port_path
                 ? `${status.rover_port_path} → ${status.rover_pty_target ?? ''}`
+                : 'inactive'}
+            </span>
+          </div>
+          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#080c14] border border-slate-200 dark:border-[#1e293b] flex items-center justify-between gap-2">
+            <span className="text-slate-500 shrink-0">Tablet Bus (Collector):</span>
+            <span className={status.tablet_port_path ? 'text-emerald-600 dark:text-emerald-400 truncate' : 'text-slate-400'}>
+              {status.tablet_port_path
+                ? `${status.tablet_port_path} → ${status.tablet_pty_target ?? ''}`
                 : 'inactive'}
             </span>
           </div>

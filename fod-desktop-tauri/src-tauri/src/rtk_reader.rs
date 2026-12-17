@@ -342,15 +342,17 @@ async fn find_serial_port(
         }
     }
 
-    // Fallback to fod-simulator virtual u-blox rover bus when no physical GNSS USB is attached.
+    // Fallback to fod-simulator virtual u-blox tablet bus (preferred so we never contend
+    // with fod-backend car on /tmp/zoid-rtk-rover) when no physical GNSS USB is attached.
     #[cfg(unix)]
     {
+        const VIRTUAL_TABLET_PORT: &str = "/tmp/zoid-rtk-tablet";
         const VIRTUAL_ROVER_PORT: &str = "/tmp/zoid-rtk-rover";
-        let is_excluded = excluded
-            .iter()
-            .any(|e| ports_match(e, VIRTUAL_ROVER_PORT));
-        if !is_excluded && std::path::Path::new(VIRTUAL_ROVER_PORT).exists() {
-            return Some((VIRTUAL_ROVER_PORT.to_string(), true));
+        for candidate in [VIRTUAL_TABLET_PORT, VIRTUAL_ROVER_PORT] {
+            let is_excluded = excluded.iter().any(|e| ports_match(e, candidate));
+            if !is_excluded && std::path::Path::new(candidate).exists() {
+                return Some((candidate.to_string(), true));
+            }
         }
     }
 

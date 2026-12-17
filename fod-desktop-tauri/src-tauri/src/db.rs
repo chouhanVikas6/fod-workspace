@@ -229,6 +229,19 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE UPPER("role") = 'ATC'"#)
         .execute(pool)
         .await;
+    // Promote legacy default 'admin' user from ADMIN to SUPER_ADMIN if no SUPER_ADMIN exists yet,
+    // and mark dirty with a fresh timestamp so upstream Car/ATC also receives the promotion.
+    let now = crate::services::now_naive();
+    let _ = sqlx::query(
+        r#"UPDATE "User"
+           SET "role" = 'SUPER_ADMIN', "dirty" = 1, "updatedAt" = $1
+           WHERE LOWER("username") = 'admin'
+             AND UPPER("role") = 'ADMIN'
+             AND NOT EXISTS (SELECT 1 FROM "User" WHERE UPPER("role") = 'SUPER_ADMIN')"#,
+    )
+    .bind(now)
+    .execute(pool)
+    .await;
 
     // Performance indexes for high-volume long-running operation.
     for idx_sql in [
