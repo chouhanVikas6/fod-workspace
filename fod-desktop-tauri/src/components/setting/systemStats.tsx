@@ -231,6 +231,51 @@ export default function SystemStats() {
 
   const peakTemp = temp !== null ? Math.max(...tempHistory) : null;
 
+  // ---- ATC activity log (client-side feed of everything the ATC reports to this app) ----
+  type AtcLogEntry = { id: string; ts: number; level: 'ok' | 'warn' | 'info'; message: string };
+  const operationalAlerts = useSelector(
+    (state: RootState) => (state as any).MissionState?.operationalAlerts || []
+  ) as any[];
+  const [connLog, setConnLog] = useState<AtcLogEntry[]>([]);
+  const lastAtcState = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (lastAtcState.current === isAtcAvailable) return;
+    const first = lastAtcState.current === null;
+    lastAtcState.current = isAtcAvailable;
+    const ts = Date.now();
+    setConnLog((prev) =>
+      [
+        {
+          id: `conn-${ts}`,
+          ts,
+          level: (isAtcAvailable ? 'ok' : 'warn') as AtcLogEntry['level'],
+          message: first
+            ? `Monitoring started - ATC ${isAtcAvailable ? 'reachable' : 'unreachable'}`
+            : isAtcAvailable
+              ? 'ATC connected'
+              : 'ATC connection lost',
+        },
+        ...prev,
+      ].slice(0, 100)
+    );
+  }, [isAtcAvailable]);
+
+  const atcLog = useMemo<AtcLogEntry[]>(() => {
+    const fromAlerts: AtcLogEntry[] = operationalAlerts.map((a: any) => {
+      const st = String(a?.status || 'NEW').toUpperCase();
+      return {
+        id: `alert-${a?.id}`,
+        ts: Number(a?.timestampMs) || 0,
+        level: st === 'REJECTED' ? 'warn' : st === 'NEW' ? 'info' : 'ok',
+        message: `Alert #${a?.groupId} marked as ${st}${
+          a?.updatedBy ? ` by ${a.updatedBy}` : ''
+        }`,
+      };
+    });
+    return [...connLog, ...fromAlerts].sort((x, y) => y.ts - x.ts).slice(0, 100);
+  }, [connLog, operationalAlerts]);
+
   const temperatureNodes = useMemo(
     () => [
       {
@@ -623,6 +668,51 @@ const renderGaugeRing = (
             ))}
           </>)}
 
+          {/* Collector: compass availability */}
+          {section === 'collector' && (
+            <div
+              className={`rounded-xl p-4 border flex items-center gap-3.5 transition-all ${
+                isDark ? 'bg-[#292D33] border-[#383D44]' : 'bg-white border-slate-200 shadow-xs'
+              }`}
+            >
+              {renderGaugeRing(
+                headingDeg !== null ? (headingDeg / 360) * 100 : 0,
+                isMagLive ? '#00B957' : headingDeg !== null ? '#F59E0B' : '#64748b',
+                headingDeg !== null ? `${Math.round(headingDeg)}°` : '—'
+              )}
+              <div>
+                <div className={`text-xs font-medium ${isDark ? 'text-[#9EA4B0]' : 'text-slate-500'}`}>
+                  Compass
+                </div>
+                <div className={`text-lg font-bold tracking-tight mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {isMagLive ? 'Available' : 'Not available'}
+                </div>
+                <div
+                  className={`inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    isMagLive
+                      ? 'bg-[#00B957]/15 text-[#00B957]'
+                      : headingDeg !== null
+                        ? 'bg-amber-500/15 text-amber-500'
+                        : 'bg-rose-500/15 text-rose-500'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isMagLive ? 'bg-[#00B957]' : headingDeg !== null ? 'bg-amber-500' : 'bg-rose-500'
+                    }`}
+                  />
+                  <span>
+                    {isMagLive
+                      ? `ESP32 • ${headingCardinal}`
+                      : headingDeg !== null
+                        ? 'Using GNSS heading'
+                        : 'No ESP32 detected'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Collector: tablet battery fallback */}
           {section === 'collector' && !(hasTabletBattery && tabletBattery.percentage !== null) && (
             <div
@@ -770,7 +860,7 @@ const renderGaugeRing = (
                 ? 'LIVE MAG'
                 : headingDeg !== null
                   ? 'GNSS'
-                  : 'OFFLINE'}
+                  : 'NOT AVAILABLE'}
           </span>
         </div>
 
@@ -1199,6 +1289,77 @@ const renderGaugeRing = (
           )}
         </div>
       </div>
+      )}
+
+      {/* ATC activity log */}
+      {section === 'atc' && (
+        <div className="mt-5">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className={`text-base font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                ATC Activity Log
+              </h2>
+              <p className={`text-xs mt-0.5 ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
+                Live events from the ATC link and alert updates, newest first
+              </p>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                isDark ? 'bg-[#353A42] text-slate-300' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {atcLog.length} {atcLog.length === 1 ? 'event' : 'events'}
+            </span>
+          </div>
+
+          <div
+            className={`rounded-xl border p-2 ${
+              isDark ? 'bg-[#262A30]/60 border-[#333840]' : 'bg-white/60 border-slate-200'
+            }`}
+          >
+            {atcLog.length === 0 ? (
+              <p className={`py-8 text-center text-xs ${isDark ? 'text-[#8E95A2]' : 'text-slate-500'}`}>
+                No events yet. Updates from the ATC will appear here.
+              </p>
+            ) : (
+              <ul
+                className={`max-h-80 overflow-y-auto divide-y ${
+                  isDark ? 'divide-[#383D44]' : 'divide-slate-200'
+                }`}
+              >
+                {atcLog.map((entry) => (
+                  <li key={entry.id} className="flex items-start gap-3 px-3 py-2.5 text-xs">
+                    <span
+                      className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                        entry.level === 'ok'
+                          ? 'bg-[#00B957]'
+                          : entry.level === 'warn'
+                            ? 'bg-rose-500'
+                            : 'bg-[#4C9FE8]'
+                      }`}
+                    />
+                    <span className={`flex-1 min-w-0 break-words ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                      {entry.message}
+                    </span>
+                    <span
+                      className={`shrink-0 font-mono tabular-nums ${
+                        isDark ? 'text-[#8E95A2]' : 'text-slate-500'
+                      }`}
+                    >
+                      {entry.ts
+                        ? new Date(entry.ts).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })
+                        : '--'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
