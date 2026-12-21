@@ -68,7 +68,6 @@ export default function Setting({ open, onClose }: SettingProps) {
   const [isStreamBusy, setIsStreamBusy] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string | null>(null);
 
-  const isMapOpen = useSelector((store: RootState) => store.MapReducer.isMapOpen);
   const currentLocation = useSelector((store: RootState) => store.SystemHealth.RtkData);
   const missionNumber = useSelector((store: RootState) => store.MissionState.missionNumber);
   const isMissionRunningRedux = useSelector((store: RootState) => Boolean((store.MissionState as any)?.isMissionStarted || (store.MissionState as any)?.status === 'ACTIVE'));
@@ -220,7 +219,7 @@ export default function Setting({ open, onClose }: SettingProps) {
     }
   };
 
-  if (isMapOpen || !open) {
+  if (!open) {
     return null;
   }
 
