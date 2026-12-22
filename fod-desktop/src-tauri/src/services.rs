@@ -405,6 +405,19 @@ pub async fn ensure_primary_fod_image(
 ) -> bool {
     let m_str = f.mission_id.to_string();
     let g_str = f.group_id.to_string();
+    let img_file = std::path::Path::new("fod-images/mission")
+        .join(&m_str)
+        .join(&g_str)
+        .join(format!("{}.jpg", f.id));
+
+    if tokio::fs::metadata(&img_file)
+        .await
+        .map(|m| m.len() > 0)
+        .unwrap_or(false)
+    {
+        return true;
+    }
+
     if !f.frame_jpeg.is_empty() {
         match crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &f.frame_jpeg).await {
             Ok(_) => true,
@@ -416,17 +429,6 @@ pub async fn ensure_primary_fod_image(
     } else if f.frame_missing {
         true
     } else if !f.image_sha256.is_empty() {
-        let img_file = std::path::Path::new("fod-images/mission")
-            .join(&m_str)
-            .join(&g_str)
-            .join(format!("{}.jpg", f.id));
-        if tokio::fs::metadata(&img_file)
-            .await
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-        {
-            return true;
-        }
         if let Some(bytes) = fetch_image_from_car(state, &f.image_sha256, false).await {
             if !bytes.is_empty() {
                 return crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &bytes)

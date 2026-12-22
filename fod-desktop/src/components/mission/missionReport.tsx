@@ -1,6 +1,9 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { RootState, AppDispatch } from "@/store";
+import React, { useEffect, useMemo, useRef } from "react";
+import { useSelector } from "react-redux";
+import { RootState } from "@/store";
+import { Auth } from "@/utils/auth";
+import { config } from "@/config/clientConfig";
+import Image from "@/mocks/next-image";
 import { jsPDF } from "jspdf";
 import { RxDownload } from "react-icons/rx";
 import { toast } from "react-toastify";
@@ -31,29 +34,26 @@ function extractLatLon(fod: any): { lat: number; lon: number } | null {
   return null;
 }
 
-const CLASS_COLORS: Record<string, string> = {
-  Metallic: "bg-[#D51F32]",
-  "Non-Metallic": "bg-[#4C9FE8]",
-  Organic: "bg-[#00B957]",
-  "Rocks/Asphalt": "bg-[#E5A12B]",
-  "Rocks/Ashpalt": "bg-[#E5A12B]",
-};
-
-const SIZE_BUCKET_COUNT = 10;
-
-function formatEdge(val: number): string {
-  const rounded = Math.round(val * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+function normalizeStatus(fod: any): "NEW" | "ACCEPTED" | "CLEARED" | "REJECTED" {
+  const raw = String(fod?.groupStatus || fod?.status || "NEW").toUpperCase();
+  if (raw === "ACCEPTED") return "ACCEPTED";
+  if (raw === "CLEARED") return "CLEARED";
+  if (raw === "REJECTED") return "REJECTED";
+  return "NEW";
 }
 
-function getBucketStyle(index: number) {
-  if (index <= 2) return { color: "bg-[#4C9FE8]", hex: [76, 159, 232] as const };
-  if (index <= 5) return { color: "bg-[#00B957]", hex: [0, 185, 87] as const };
-  if (index <= 7) return { color: "bg-[#E5A12B]", hex: [229, 161, 43] as const };
-  return { color: "bg-[#D51F32]", hex: [213, 31, 50] as const };
+function statusMeta(st: string): { label: string; dot: string } {
+  switch (st) {
+    case "ACCEPTED":
+      return { label: "Confirmed", dot: "bg-red-600" };
+    case "CLEARED":
+      return { label: "Cleared", dot: "bg-sky-600" };
+    case "REJECTED":
+      return { label: "False Positive", dot: "bg-slate-400" };
+    default:
+      return { label: "Pending", dot: "bg-amber-500" };
+  }
 }
-
-const PAGE_SIZE = 60;
 
 interface MissionReportProps {
   fodsOverride?: any[];
@@ -72,22 +72,34 @@ const MissionReport: React.FC<MissionReportProps> = ({
   statusOverride,
   onClose,
 }) => {
-  const dispatch = useDispatch<AppDispatch>();
   const storeFods = useSelector((state: RootState) => state.FodReducer.fods) as any[];
   const missionState = useSelector((state: RootState) => state.MissionState);
   const isDark = useSelector((state: RootState) => state.theme.theme === "dark");
 
   const fods = fodsOverride ?? storeFods;
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const heatmapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const currentUser = Auth.getCurrentUser();
+  const fullName = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(" ");
+  const preparedBy = currentUser?.username || currentUser?.userName || fullName || "Operator";
+  const preparedRole = currentUser?.role ? String(currentUser.role).toUpperCase() : "ANALYST";
 
   const missionNumber = missionNumberOverride ?? missionState?.missionNumber;
   const displayId = displayIdOverride ?? missionState?.displayId;
   const durationMs = durationOverride !== undefined ? durationOverride : missionState?.duration;
   const missionTitle = displayId ? `Mission #${displayId}` : `Mission ${missionNumber ?? "—"}`;
+  const generatedAt = useMemo(() => new Date(), []);
 
-  // Aggregate FOD Summary
+  const statusText = statusOverride
+    ? statusOverride
+    : missionState?.isActive
+    ? missionState?.isPause
+      ? "PAUSED"
+      : "ACTIVE"
+    : missionState?.isExplore
+    ? "REVIEW"
+    : "COMPLETED";
+
   const summary = useMemo(() => {
     let pending = 0;
     let accepted = 0;
@@ -99,29 +111,23 @@ const MissionReport: React.FC<MissionReportProps> = ({
     let maxSize = -Infinity;
 
     const classCounts: Record<string, number> = {};
-    const sizes: number[] = [];
-    const camSet = new Set<string>();
     const points: Array<{ lat: number; lon: number; status: string }> = [];
 
     for (let i = 0; i < fods.length; i++) {
       const f = fods[i];
-      const st = f?.groupStatus || f?.status || "NEW";
+      const st = normalizeStatus(f);
       if (st === "ACCEPTED") accepted++;
       else if (st === "CLEARED") cleared++;
       else if (st === "REJECTED") rejected++;
       else pending++;
 
-      const cls = f?.class || f?.className || f?.class_name || "Unknown";
+      const cls = String(f?.class || f?.className || f?.class_name || "Unknown");
       classCounts[cls] = (classCounts[cls] || 0) + 1;
-
-      const cam = f?.camId || f?.cam_id;
-      if (cam) camSet.add(String(cam));
 
       const sz = Number(f?.size);
       if (isFinite(sz) && sz > 0) {
         sizeSum += sz;
         sizeCount++;
-        sizes.push(sz);
         if (sz < minSize) minSize = sz;
         if (sz > maxSize) maxSize = sz;
       }
@@ -132,90 +138,114 @@ const MissionReport: React.FC<MissionReportProps> = ({
       }
     }
 
+    const total = fods.length;
+    const reviewed = accepted + cleared + rejected;
+    const reviewPct = total > 0 ? Math.round((reviewed / total) * 100) : 0;
+    const confirmedTotal = accepted + cleared;
+    const clearedOfConfirmedPct =
+      confirmedTotal > 0 ? Math.round((cleared / confirmedTotal) * 100) : 0;
+
     const classEntries = Object.entries(classCounts).sort((a, b) => b[1] - a[1]);
 
-    const sizeBucketCounts = new Array<number>(SIZE_BUCKET_COUNT).fill(0);
-    const lo = sizeCount > 0 ? Math.floor(minSize) : 0;
-    const rawHi = sizeCount > 0 ? Math.ceil(maxSize) : SIZE_BUCKET_COUNT;
-    const hi = rawHi > lo ? rawHi : lo + SIZE_BUCKET_COUNT;
-    const step = (hi - lo) / SIZE_BUCKET_COUNT;
-
-    if (sizeCount > 0) {
-      for (let i = 0; i < sizes.length; i++) {
-        const idx = Math.min(
-          SIZE_BUCKET_COUNT - 1,
-          Math.max(0, Math.floor((sizes[i] - lo) / step))
-        );
-        sizeBucketCounts[idx] += 1;
-      }
-    }
-
-    const sizeBuckets = sizeBucketCounts.map((count, idx) => {
-      const start = lo + idx * step;
-      const end = lo + (idx + 1) * step;
-      const rangeText = `${formatEdge(start)}–${formatEdge(end)}`;
-      const style = getBucketStyle(idx);
-      return {
-        key: `bin-${idx}`,
-        rangeText,
-        label: `${rangeText} mm`,
-        count,
-        pct: sizeCount > 0 ? Math.round((count / sizeCount) * 100) : 0,
-        ...style,
-      };
-    });
-    const maxSizeBucketCount = sizeBuckets.reduce((m, b) => Math.max(m, b.count), 0);
+    // Prioritize non-False-Positive FODs sorted by size desc, then fill up to 15 from remaining
+    const bySizeDesc = (a: any, b: any) => (Number(b?.size) || 0) - (Number(a?.size) || 0);
+    const activeOrCleared = fods.filter((f) => normalizeStatus(f) !== "REJECTED").sort(bySizeDesc);
+    const rejectedSorted = fods.filter((f) => normalizeStatus(f) === "REJECTED").sort(bySizeDesc);
+    const biggestFods = [...activeOrCleared, ...rejectedSorted].slice(0, 15);
 
     return {
-      total: fods.length,
+      total,
       pending,
       accepted,
       cleared,
       rejected,
+      reviewed,
+      reviewPct,
+      confirmedTotal,
+      clearedOfConfirmedPct,
       avgSize: sizeCount > 0 ? sizeSum / sizeCount : 0,
       minSize: sizeCount > 0 ? minSize : 0,
       maxSize: sizeCount > 0 ? maxSize : 0,
       sizeCount,
-      sizeBuckets,
-      maxSizeBucketCount,
-      cameraCount: camSet.size,
       classEntries,
       points,
+      biggestFods,
     };
   }, [fods]);
 
-  // Spatial Heatmap bounds & peak cell
+  // Spatial density grid
   const heatmapMeta = useMemo(() => {
     const pts = summary.points;
     if (pts.length === 0) {
-      return { minLat: 0, maxLat: 0, minLon: 0, maxLon: 0, peakCount: 0, cols: 48, rows: 24 };
+      return {
+        minLat: 0,
+        maxLat: 0,
+        minLon: 0,
+        maxLon: 0,
+        peakCount: 0,
+        peakLat: 0,
+        peakLon: 0,
+        cols: 42,
+        rows: 16,
+        grid: undefined as Uint32Array | undefined,
+      };
     }
-    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    let minLat = Infinity,
+      maxLat = -Infinity,
+      minLon = Infinity,
+      maxLon = -Infinity;
     for (const p of pts) {
       if (p.lat < minLat) minLat = p.lat;
       if (p.lat > maxLat) maxLat = p.lat;
       if (p.lon < minLon) minLon = p.lon;
       if (p.lon > maxLon) maxLon = p.lon;
     }
-    const cols = 48;
-    const rows = 24;
-    const latSpan = Math.max(1e-6, maxLat - minLat);
-    const lonSpan = Math.max(1e-6, maxLon - minLon);
+    const padLat = Math.max(1e-5, (maxLat - minLat) * 0.08);
+    const padLon = Math.max(1e-5, (maxLon - minLon) * 0.08);
+    const bMinLat = minLat - padLat;
+    const bMaxLat = maxLat + padLat;
+    const bMinLon = minLon - padLon;
+    const bMaxLon = maxLon + padLon;
+
+    const cols = 42;
+    const rows = 16;
+    const latSpan = Math.max(1e-6, bMaxLat - bMinLat);
+    const lonSpan = Math.max(1e-6, bMaxLon - bMinLon);
     const grid = new Uint32Array(cols * rows);
     let peakCount = 0;
+    let peakCol = 0;
+    let peakRow = 0;
 
     for (const p of pts) {
-      const cx = Math.min(cols - 1, Math.max(0, Math.floor(((p.lon - minLon) / lonSpan) * (cols - 1))));
-      const cy = Math.min(rows - 1, Math.max(0, Math.floor(((maxLat - p.lat) / latSpan) * (rows - 1))));
+      const cx = Math.min(cols - 1, Math.max(0, Math.floor(((p.lon - bMinLon) / lonSpan) * cols)));
+      const cy = Math.min(rows - 1, Math.max(0, Math.floor(((bMaxLat - p.lat) / latSpan) * rows)));
       const idx = cy * cols + cx;
       grid[idx] += 1;
-      if (grid[idx] > peakCount) peakCount = grid[idx];
+      if (grid[idx] > peakCount) {
+        peakCount = grid[idx];
+        peakCol = cx;
+        peakRow = cy;
+      }
     }
 
-    return { minLat, maxLat, minLon, maxLon, peakCount, cols, rows, grid };
+    const peakLon = bMinLon + ((peakCol + 0.5) / cols) * lonSpan;
+    const peakLat = bMaxLat - ((peakRow + 0.5) / rows) * latSpan;
+
+    return {
+      minLat: bMinLat,
+      maxLat: bMaxLat,
+      minLon: bMinLon,
+      maxLon: bMaxLon,
+      peakCount,
+      peakLat,
+      peakLon,
+      cols,
+      rows,
+      grid,
+    };
   }, [summary.points]);
 
-  // Render canvas heatmap
+  // Print-style crisp heatmap canvas (restrained palette, clear gridlines)
   useEffect(() => {
     const canvas = heatmapCanvasRef.current;
     if (!canvas) return;
@@ -226,22 +256,21 @@ const MissionReport: React.FC<MissionReportProps> = ({
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Background matching other screens' inner surface (#22262B dark / #F8FAFC light)
-    ctx.fillStyle = isDark ? "#22262B" : "#F8FAFC";
+    ctx.fillStyle = isDark ? "#1E2228" : "#F8FAFC";
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle grid lines matching systemStats (#383D44 dark / #E2E8F0 light)
-    ctx.strokeStyle = isDark ? "#383D44" : "#E2E8F0";
+    // Coordinate grid
+    ctx.strokeStyle = isDark ? "#30353D" : "#E2E8F0";
     ctx.lineWidth = 1;
-    const stepX = w / 8;
-    const stepY = h / 4;
-    for (let x = stepX; x < w; x += stepX) {
+    for (let i = 1; i < 6; i++) {
+      const x = (w / 6) * i;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-    for (let y = stepY; y < h; y += stepY) {
+    for (let i = 1; i < 4; i++) {
+      const y = (h / 4) * i;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
@@ -250,216 +279,279 @@ const MissionReport: React.FC<MissionReportProps> = ({
 
     if (!heatmapMeta.grid || heatmapMeta.peakCount === 0) return;
 
-    const { cols, rows, grid, peakCount } = heatmapMeta;
+    const { cols, rows, grid, peakCount, minLat, maxLat, minLon, maxLon } = heatmapMeta;
     const cellW = w / cols;
     const cellH = h / rows;
 
+    // Restrained sequential cells: slate-blue -> amber -> crimson
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const val = grid[r * cols + c];
         if (val === 0) continue;
-        const t = Math.min(1, Math.sqrt(val / peakCount));
-        // Color ramp matching app theme palette: #4C9FE8 -> #00B957 -> #E5A12B -> #D51F32
-        let color = "rgba(76, 159, 232, 0.55)";
-        if (t > 0.8) color = "rgba(213, 31, 50, 0.88)";
-        else if (t > 0.6) color = "rgba(229, 161, 43, 0.82)";
-        else if (t > 0.35) color = "rgba(0, 185, 87, 0.72)";
+        const ratio = val / peakCount;
+        let fill = "rgba(100, 149, 194, 0.35)";
+        if (ratio > 0.75) fill = "rgba(185, 28, 28, 0.78)";
+        else if (ratio > 0.45) fill = "rgba(217, 119, 6, 0.65)";
+        else if (ratio > 0.2) fill = "rgba(59, 130, 180, 0.50)";
 
-        ctx.fillStyle = color;
-        ctx.fillRect(c * cellW, r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+        ctx.fillStyle = fill;
+        ctx.fillRect(
+          c * cellW + 0.5,
+          r * cellH + 0.5,
+          Math.max(1, cellW - 1),
+          Math.max(1, cellH - 1)
+        );
       }
     }
-  }, [heatmapMeta, isDark]);
 
-  // Filtered thumbnails
-  const filteredFods = useMemo(() => {
-    if (statusFilter === "ALL") return fods;
-    return fods.filter((f) => (f?.groupStatus || f?.status || "NEW") === statusFilter);
-  }, [fods, statusFilter]);
+    // Subtle crisp markers for Confirmed FODs
+    const latSpan = Math.max(1e-6, maxLat - minLat);
+    const lonSpan = Math.max(1e-6, maxLon - minLon);
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < summary.points.length; i++) {
+      const p = summary.points[i];
+      if (p.status !== "ACCEPTED") continue;
+      const x = ((p.lon - minLon) / lonSpan) * w;
+      const y = ((maxLat - p.lat) / latSpan) * h;
+      ctx.fillStyle = "#B91C1C";
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }, [heatmapMeta, summary.points, isDark]);
 
-  const visibleFods = useMemo(
-    () => filteredFods.slice(0, visibleCount),
-    [filteredFods, visibleCount]
-  );
-
-  const statusText = statusOverride
-    ? statusOverride
-    : missionState?.isActive
-    ? missionState?.isPause
-      ? "PAUSED"
-      : "ACTIVE"
-    : missionState?.isExplore
-    ? "EXPLORE"
-    : "COMPLETED";
+  const handleDownloadCsv = () => {
+    try {
+      const headers = [
+        "Mission",
+        "GroupID",
+        "Status",
+        "Class",
+        "Size_mm",
+        "Confidence_pct",
+        "Latitude",
+        "Longitude",
+        "Timestamp",
+      ];
+      const rows = fods.map((f) => {
+        const pt = extractLatLon(f);
+        const st = normalizeStatus(f);
+        const cls = String(f?.class || f?.className || f?.class_name || "Unknown");
+        const szNum = Number(f?.size);
+        const sz = isFinite(szNum) && szNum > 0 ? szNum.toFixed(1) : "";
+        const rawConf = Number(f?.confidence);
+        const conf =
+          isFinite(rawConf) && rawConf > 0 ? (rawConf <= 1 ? rawConf * 100 : rawConf).toFixed(1) : "";
+        const ts = f?.timestamp ? new Date(f.timestamp).toISOString() : "";
+        return [
+          `"${missionTitle}"`,
+          f?.groupId ?? "",
+          st,
+          `"${cls.replace(/"/g, '""')}"`,
+          sz,
+          conf,
+          pt ? pt.lat.toFixed(6) : "",
+          pt ? pt.lon.toFixed(6) : "",
+          ts,
+        ].join(",");
+      });
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const fileName = `mission-${displayId ?? missionNumber ?? "report"}-detections.csv`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`CSV exported (${fods.length.toLocaleString()} rows)`);
+    } catch (error) {
+      console.error("Failed to export CSV:", error);
+      toast.error("Failed to export CSV");
+    }
+  };
 
   const handleDownloadPdf = () => {
     try {
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pageW = doc.internal.pageSize.getWidth();
       const pageH = doc.internal.pageSize.getHeight();
-      const margin = 14;
+      const margin = 15;
       const contentW = pageW - margin * 2;
-      let y = 14;
+      let y = 16;
 
       const ensureSpace = (needed: number) => {
-        if (y + needed > pageH - 14) {
+        if (y + needed > pageH - 18) {
           doc.addPage();
-          y = 14;
+          y = 16;
         }
       };
 
-      // Header
-      doc.setFillColor(30, 58, 138);
-      doc.roundedRect(margin, y, contentW, 22, 3, 3, "F");
-      doc.setTextColor(255, 255, 255);
+      // Formal monochrome masthead
+      doc.setTextColor(100, 116, 139);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(15);
-      doc.text(`${missionTitle} Report`, margin + 5, y + 9);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text(
-        `Mission ID: ${missionNumber ?? "—"}   |   Status: ${statusText}   |   Generated: ${new Date().toLocaleString()}`,
-        margin + 5,
-        y + 16
-      );
-      y += 28;
+      doc.setFontSize(8);
+      doc.text("ZOID AIRFIELD FOD INSPECTION REPORT", margin, y);
+      y += 7;
 
-      // 1. Mission Summary
-      doc.setTextColor(71, 85, 105);
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(18);
+      doc.text(missionTitle, margin, y);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(`Status: ${statusText}   |   Duration: ${formatDuration(durationMs)}`, pageW - margin, y - 3, {
+        align: "right",
+      });
+      doc.text(
+        `Date: ${generatedAt.toLocaleString()}   |   Prepared By: ${preparedBy} (${preparedRole})`,
+        pageW - margin,
+        y + 2,
+        { align: "right" }
+      );
+      y += 3;
+
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Mission ID: ${missionNumber ?? "—"}`, margin, y + 2);
+      y += 5;
+
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.6);
+      doc.line(margin, y, pageW - margin, y);
+      doc.setLineWidth(0.2);
+      y += 8;
+
+      // Section 1: Mission Summary
+      doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
       doc.text("1. MISSION SUMMARY", margin, y);
-      y += 4;
+      y += 3;
 
-      const missionCols = [
-        { label: "Mission", value: missionTitle },
-        { label: "Duration", value: formatDuration(durationMs) },
-        { label: "Total Alerts", value: summary.total.toLocaleString() },
-        { label: "Active Cameras", value: String(summary.cameraCount || "—") },
+      const summaryRows: Array<[string, string, string, string]> = [
+        ["Total Detections", summary.total.toLocaleString(), "Average Size", summary.avgSize > 0 ? `${summary.avgSize.toFixed(1)} mm` : "—"],
+        ["Inspection Duration", formatDuration(durationMs), "Maximum Size", summary.maxSize > 0 ? `${summary.maxSize.toFixed(1)} mm` : "—"],
+        [
+          "Geo-located FODs",
+          summary.points.length.toLocaleString(),
+          "Size Range",
+          summary.sizeCount > 0 ? `${summary.minSize.toFixed(1)} – ${summary.maxSize.toFixed(1)} mm` : "—",
+        ],
       ];
-      const colW = (contentW - 9) / 4;
-      missionCols.forEach((col, i) => {
-        const x = margin + i * (colW + 3);
+      const cellW = contentW / 4;
+      for (const [k1, v1, k2, v2] of summaryRows) {
+        doc.setDrawColor(203, 213, 225);
         doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(x, y, colW, 16, 2, 2, "FD");
-        doc.setTextColor(100, 116, 139);
+        doc.rect(margin, y, cellW, 7, "FD");
+        doc.rect(margin + cellW * 2, y, cellW, 7, "FD");
+        doc.setFillColor(255, 255, 255);
+        doc.rect(margin + cellW, y, cellW, 7, "FD");
+        doc.rect(margin + cellW * 3, y, cellW, 7, "FD");
+        doc.setFontSize(8);
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(8);
-        doc.text(col.label, x + 3, y + 5.5);
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(71, 85, 105);
+        doc.text(k1, margin + 2.5, y + 4.7);
+        doc.text(k2, margin + cellW * 2 + 2.5, y + 4.7);
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.text(col.value, x + 3, y + 12.5);
-      });
-      y += 22;
-
-      // 2. FOD Summary
-      doc.setTextColor(71, 85, 105);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.text("2. FOD SUMMARY", margin, y);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.text(
-        `Avg Size: ${summary.avgSize > 0 ? `${summary.avgSize.toFixed(1)} mm` : "—"} (${
-          summary.minSize > 0 ? `${summary.minSize.toFixed(0)}–${summary.maxSize.toFixed(0)} mm` : "—"
-        })`,
-        pageW - margin,
-        y,
-        { align: "right" }
-      );
+        doc.setTextColor(15, 23, 42);
+        doc.text(v1, margin + cellW + 2.5, y + 4.7);
+        doc.text(v2, margin + cellW * 3 + 2.5, y + 4.7);
+        y += 7;
+      }
       y += 4;
 
-      const statusBoxes = [
-        { label: "Pending", value: summary.pending, rgb: [229, 161, 43] as const },
-        { label: "Confirmed", value: summary.accepted, rgb: [0, 185, 87] as const },
-        { label: "Cleared", value: summary.cleared, rgb: [76, 159, 232] as const },
-        { label: "False", value: summary.rejected, rgb: [213, 31, 50] as const },
-      ];
-      statusBoxes.forEach((box, i) => {
-        const x = margin + i * (colW + 3);
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(x, y, colW, 16, 2, 2, "FD");
-        doc.setTextColor(box.rgb[0], box.rgb[1], box.rgb[2]);
+      if (summary.classEntries.length > 0) {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
-        doc.text(box.label, x + 3, y + 5.5);
-        doc.setTextColor(15, 23, 42);
-        doc.setFontSize(11);
-        doc.text(box.value.toLocaleString(), x + 3, y + 12.5);
-      });
-      y += 21;
-
-      // Classification breakdown
-      if (summary.classEntries.length > 0) {
         doc.setTextColor(51, 65, 85);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(9);
-        doc.text("Classification Breakdown", margin, y);
-        y += 4;
+        doc.setFillColor(241, 245, 249);
+        doc.rect(margin, y, contentW, 6.5, "F");
+        doc.text("Material Class", margin + 2.5, y + 4.4);
+        doc.text("Detections", margin + 100, y + 4.4, { align: "right" });
+        doc.text("Share", pageW - margin - 2.5, y + 4.4, { align: "right" });
+        y += 6.5;
 
+        doc.setFont("helvetica", "normal");
         for (const [cls, cnt] of summary.classEntries) {
-          ensureSpace(9);
-          const pct = summary.total > 0 ? Math.round((cnt / summary.total) * 100) : 0;
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(8.5);
+          ensureSpace(6.5);
+          const pct = summary.total > 0 ? ((cnt / summary.total) * 100).toFixed(1) : "0.0";
           doc.setTextColor(15, 23, 42);
-          doc.text(cls, margin, y + 3);
-          doc.setTextColor(100, 116, 139);
-          doc.text(`${cnt.toLocaleString()} (${pct}%)`, pageW - margin, y + 3, { align: "right" });
-          doc.setFillColor(226, 232, 240);
-          doc.rect(margin, y + 4.5, contentW, 2, "F");
-          doc.setFillColor(76, 159, 232);
-          doc.rect(margin, y + 4.5, (contentW * pct) / 100, 2, "F");
-          y += 8.5;
+          doc.text(cls, margin + 2.5, y + 4.4);
+          doc.text(cnt.toLocaleString(), margin + 100, y + 4.4, { align: "right" });
+          doc.text(`${pct}%`, pageW - margin - 2.5, y + 4.4, { align: "right" });
+          doc.setDrawColor(226, 232, 240);
+          doc.line(margin, y + 6, pageW - margin, y + 6);
+          y += 6;
         }
-        y += 3;
       }
+      y += 7;
 
-      // FOD Size Distribution
-      if (summary.sizeCount > 0) {
-        ensureSpace(34);
-        doc.setTextColor(51, 65, 85);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(9);
-        doc.text("FOD Size Distribution", margin, y);
-        y += 4;
-
-        for (const bucket of summary.sizeBuckets) {
-          ensureSpace(8);
-          const relPct =
-            summary.maxSizeBucketCount > 0
-              ? (bucket.count / summary.maxSizeBucketCount) * 100
-              : 0;
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(8.5);
-          doc.setTextColor(15, 23, 42);
-          doc.text(bucket.label, margin, y + 3);
-          doc.setTextColor(100, 116, 139);
-          doc.text(
-            `${bucket.count.toLocaleString()} (${bucket.pct}%)`,
-            pageW - margin,
-            y + 3,
-            { align: "right" }
-          );
-          doc.setFillColor(226, 232, 240);
-          doc.rect(margin, y + 4.5, contentW, 2, "F");
-          doc.setFillColor(bucket.hex[0], bucket.hex[1], bucket.hex[2]);
-          doc.rect(margin, y + 4.5, (contentW * relPct) / 100, 2, "F");
-          y += 8;
-        }
-        y += 3;
-      }
-
-      // 3. Spatial Heatmap
-      ensureSpace(64);
-      doc.setTextColor(71, 85, 105);
+      // Section 2: FOD Action
+      ensureSpace(44);
+      doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
-      doc.text("3. SPATIAL FOD DENSITY HEATMAP", margin, y);
-      y += 3.5;
+      doc.text("2. FOD ACTION", margin, y);
+      y += 3;
+
+      doc.setFillColor(241, 245, 249);
+      doc.rect(margin, y, contentW, 6.5, "F");
+      doc.setFontSize(8);
+      doc.setTextColor(51, 65, 85);
+      doc.text("Action Status", margin + 2.5, y + 4.4);
+      doc.text("Count", margin + 58, y + 4.4, { align: "right" });
+      doc.text("Share", margin + 78, y + 4.4, { align: "right" });
+      doc.text("Notes", margin + 86, y + 4.4);
+      y += 6.5;
+
+      const actionRows = [
+        { label: "Confirmed", count: summary.accepted, note: "Action required — awaiting clearance" },
+        { label: "Cleared", count: summary.cleared, note: "Removed from runway" },
+        { label: "Pending Review", count: summary.pending, note: "Awaiting verification" },
+        { label: "False Positive", count: summary.rejected, note: "Dismissed non-FOD" },
+      ];
+      doc.setFont("helvetica", "normal");
+      for (const r of actionRows) {
+        const pct = summary.total > 0 ? ((r.count / summary.total) * 100).toFixed(1) : "0.0";
+        doc.setTextColor(15, 23, 42);
+        doc.text(r.label, margin + 2.5, y + 4.4);
+        doc.text(r.count.toLocaleString(), margin + 58, y + 4.4, { align: "right" });
+        doc.text(`${pct}%`, margin + 78, y + 4.4, { align: "right" });
+        doc.setTextColor(71, 85, 105);
+        doc.text(r.note, margin + 86, y + 4.4);
+        doc.setDrawColor(226, 232, 240);
+        doc.line(margin, y + 6.2, pageW - margin, y + 6.2);
+        y += 6.2;
+      }
+
+      doc.setFillColor(248, 250, 252);
+      doc.rect(margin, y, contentW, 6.8, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(15, 23, 42);
+      doc.text("Total", margin + 2.5, y + 4.6);
+      doc.text(summary.total.toLocaleString(), margin + 58, y + 4.6, { align: "right" });
+      doc.text("100.0%", margin + 78, y + 4.6, { align: "right" });
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(51, 65, 85);
+      doc.text(
+        `Reviewed: ${summary.reviewPct}%   |   Cleared of Confirmed: ${summary.clearedOfConfirmedPct}%`,
+        margin + 86,
+        y + 4.6
+      );
+      y += 13;
+
+      // Section 3: Heatmap
+      ensureSpace(64);
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text("3. HEATMAP", margin, y);
+      y += 3;
 
       const canvas = heatmapCanvasRef.current;
       if (canvas && summary.points.length > 0) {
@@ -471,67 +563,112 @@ const MissionReport: React.FC<MissionReportProps> = ({
         y += imgH + 4;
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7.5);
-        doc.setTextColor(100, 116, 139);
+        doc.setTextColor(71, 85, 105);
         doc.text(
-          `SW: ${heatmapMeta.minLat.toFixed(5)}, ${heatmapMeta.minLon.toFixed(5)}   |   Peak cell: ${heatmapMeta.peakCount} FODs`,
+          `SW: ${heatmapMeta.minLat.toFixed(5)}, ${heatmapMeta.minLon.toFixed(5)}   |   NE: ${heatmapMeta.maxLat.toFixed(5)}, ${heatmapMeta.maxLon.toFixed(5)}`,
           margin,
           y
         );
         doc.text(
-          `NE: ${heatmapMeta.maxLat.toFixed(5)}, ${heatmapMeta.maxLon.toFixed(5)}`,
+          `Peak Cell: ${heatmapMeta.peakCount} FODs @ ${heatmapMeta.peakLat.toFixed(5)}, ${heatmapMeta.peakLon.toFixed(5)}`,
           pageW - margin,
           y,
           { align: "right" }
         );
-        y += 7;
+        y += 8;
       } else {
         doc.setFont("helvetica", "italic");
         doc.setFontSize(8.5);
-        doc.setTextColor(148, 163, 184);
-        doc.text("No geo-located FOD coordinates available for heatmap.", margin, y + 6);
+        doc.setTextColor(100, 116, 139);
+        doc.text("No geo-located FOD coordinates recorded for heatmap.", margin, y + 6);
         y += 12;
       }
 
-      // 4. Detections Table (top 30)
-      if (fods.length > 0) {
-        ensureSpace(22);
-        doc.setTextColor(71, 85, 105);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10);
-        doc.text(`4. ALERT DETECTIONS (Showing ${Math.min(30, fods.length)} of ${fods.length})`, margin, y);
-        y += 4;
+      // Section 4: Biggest FODs (Top 15)
+      ensureSpace(24);
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(`4. BIGGEST FODS (Top ${summary.biggestFods.length})`, margin, y);
+      y += 3;
 
+      const drawBiggestHeader = () => {
         doc.setFillColor(241, 245, 249);
         doc.rect(margin, y, contentW, 6.5, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.8);
         doc.setTextColor(51, 65, 85);
-        doc.setFontSize(8);
-        doc.text("Group", margin + 2, y + 4.5);
-        doc.text("Class", margin + 26, y + 4.5);
-        doc.text("Size", margin + 68, y + 4.5);
-        doc.text("Status", margin + 92, y + 4.5);
-        doc.text("Coordinates", margin + 124, y + 4.5);
-        y += 7;
+        doc.text("#", margin + 2.5, y + 4.4);
+        doc.text("Group", margin + 12, y + 4.4);
+        doc.text("Size", margin + 32, y + 4.4);
+        doc.text("Class", margin + 54, y + 4.4);
+        doc.text("Action", margin + 94, y + 4.4);
+        doc.text("Coordinates (Lat, Lon)", margin + 126, y + 4.4);
+        y += 6.5;
+      };
 
-        const sample = fods.slice(0, 30);
+      if (summary.biggestFods.length === 0) {
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text("No FOD detections recorded.", margin, y + 6);
+        y += 12;
+      } else {
+        drawBiggestHeader();
         doc.setFont("helvetica", "normal");
-        for (const f of sample) {
-          ensureSpace(6);
+        summary.biggestFods.forEach((f, idx) => {
+          if (y + 6 > pageH - 18) {
+            doc.addPage();
+            y = 16;
+            drawBiggestHeader();
+            doc.setFont("helvetica", "normal");
+          }
           const pt = extractLatLon(f);
           const coords = pt ? `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}` : "—";
-          const st = f?.groupStatus || f?.status || "NEW";
-          const cls = f?.class || f?.className || f?.class_name || "Unknown";
-          const sz = f?.size ? `${Number(f.size).toFixed(1)} mm` : "—";
+          const st = normalizeStatus(f);
+          const cls = String(f?.class || f?.className || f?.class_name || "Unknown");
+          const szNum = Number(f?.size);
+          const sz = isFinite(szNum) && szNum > 0 ? `${szNum.toFixed(1)} mm` : "—";
 
+          doc.setFontSize(7.8);
           doc.setTextColor(15, 23, 42);
-          doc.text(`#${f.groupId}`, margin + 2, y + 4);
-          doc.text(String(cls).slice(0, 20), margin + 26, y + 4);
-          doc.text(sz, margin + 68, y + 4);
-          doc.text(String(st), margin + 92, y + 4);
-          doc.text(coords, margin + 124, y + 4);
-          doc.setDrawColor(241, 245, 249);
-          doc.line(margin, y + 5.5, pageW - margin, y + 5.5);
-          y += 5.5;
-        }
+          doc.text(String(idx + 1), margin + 2.5, y + 4.2);
+          doc.text(`#${f?.groupId ?? "—"}`, margin + 12, y + 4.2);
+          doc.setFont("helvetica", "bold");
+          doc.text(sz, margin + 32, y + 4.2);
+          doc.setFont("helvetica", "normal");
+          doc.text(cls.slice(0, 20), margin + 54, y + 4.2);
+          doc.text(statusMeta(st).label, margin + 94, y + 4.2);
+          doc.text(coords, margin + 126, y + 4.2);
+          doc.setDrawColor(226, 232, 240);
+          doc.line(margin, y + 5.8, pageW - margin, y + 5.8);
+          y += 5.8;
+        });
+      }
+
+      // Sign-off block
+      ensureSpace(22);
+      y += 12;
+      doc.setDrawColor(148, 163, 184);
+      doc.line(margin, y, margin + 72, y);
+      doc.line(pageW - margin - 72, y, pageW - margin, y);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Prepared By: ${preparedBy} (${preparedRole})`, margin, y + 4.5);
+      doc.text("Reviewed & Approved By (Senior Planner)", pageW - margin - 72, y + 4.5);
+
+      const totalPages = doc.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFontSize(7.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text(
+          `ZOID Airfield FOD Inspection Report · ${missionTitle} · Page ${p} of ${totalPages}`,
+          pageW / 2,
+          pageH - 7,
+          { align: "center" }
+        );
       }
 
       const fileName = `mission-${displayId ?? missionNumber ?? "report"}-report.pdf`;
@@ -543,76 +680,65 @@ const MissionReport: React.FC<MissionReportProps> = ({
     }
   };
 
-  const cardClass = `rounded-xl border overflow-hidden transition-all ${
-    isDark
-      ? "bg-[#292D33] border-[#383D44]"
-      : "bg-white border-slate-200 shadow-xs"
+  const borderCol = isDark ? "border-[#3A3F47]" : "border-slate-300";
+  const softBorder = isDark ? "border-[#343942]" : "border-slate-200";
+  const mutedText = isDark ? "text-slate-400" : "text-slate-500";
+  const labelCell = isDark
+    ? "bg-[#2C3138] text-slate-300"
+    : "bg-slate-50 text-slate-600";
+  const headRow = isDark
+    ? "bg-[#2C3138] text-slate-300 border-[#3A3F47]"
+    : "bg-slate-100 text-slate-700 border-slate-300";
+  const sectionTitle = `text-[11px] font-bold uppercase tracking-[0.12em] pb-1.5 mb-3 border-b ${
+    isDark ? "text-slate-200 border-[#3A3F47]" : "text-slate-900 border-slate-300"
   }`;
 
-  const cardHeaderClass = `px-4 py-2.5 border-b flex items-center justify-between gap-2 ${
-    isDark
-      ? "bg-[#353A42] border-[#3E434C]"
-      : "bg-slate-50 border-slate-200"
-  }`;
-
-  const headingClass = `text-xs font-semibold ${
-    isDark ? "text-slate-100" : "text-slate-800"
-  }`;
-
-  const mutedText = isDark ? "text-[#8E95A2]" : "text-slate-500";
-
-  const statusBadgeClass =
-    statusText === "ACTIVE"
-      ? "bg-[#00B957]/15 text-[#00B957] border border-[#00B957]/40"
-      : statusText === "PAUSED"
-      ? "bg-[#E5A12B]/15 text-[#E5A12B] border border-[#E5A12B]/40"
-      : "bg-[#31475D] text-[#5AA7EA] border border-[#5AA7EA]/40";
+  const top10Biggest = summary.biggestFods.slice(0, 10);
 
   return (
     <div
-      className={`h-full w-full flex flex-col justify-start overflow-y-auto p-3 xl:p-4 gap-3 select-none transition-colors duration-200 ${
-        isDark ? "bg-[#22262B] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
+      className={`h-full w-full overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 transition-colors duration-200 ${
+        isDark ? "bg-[#1C1F24] text-slate-100" : "bg-slate-100 text-slate-900"
       }`}
     >
-      {/* Top Page Header Row (consistent with SystemStats, MissionExplore, Settings) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1
-              className={`text-xl font-bold tracking-tight ${
-                isDark ? "text-white" : "text-slate-900"
-              }`}
-            >
-              {missionTitle} Report
-            </h1>
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide ${statusBadgeClass}`}
-            >
-              {statusText}
-            </span>
-          </div>
-          <p className={`text-xs mt-0.5 ${mutedText}`}>
-            Mission ID: {missionNumber ?? "—"} · Generated {new Date().toLocaleString()}
-          </p>
-        </div>
-
+      {/* Slim document toolbar */}
+      <div className="max-w-[920px] mx-auto mb-3 flex items-center justify-between gap-2">
+        <span className={`text-xs font-medium ${mutedText}`}>
+          Inspection Report Preview
+        </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleDownloadPdf}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#4C9FE8] hover:bg-[#3B91DC] text-white text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer"
+            onClick={handleDownloadCsv}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border transition cursor-pointer ${
+              isDark
+                ? "bg-[#262A30] border-[#3A3F47] text-slate-200 hover:bg-[#2F343C]"
+                : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <RxDownload className="w-4 h-4" />
-            <span>Download PDF</span>
+            <RxDownload className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-medium transition cursor-pointer ${
+              isDark
+                ? "bg-slate-100 text-slate-900 hover:bg-white"
+                : "bg-slate-900 text-white hover:bg-slate-800"
+            }`}
+          >
+            <RxDownload className="w-3.5 h-3.5" />
+            Download PDF
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition active:scale-95 cursor-pointer ${
+              className={`px-3 py-1.5 rounded text-xs font-medium border transition cursor-pointer ${
                 isDark
-                  ? "bg-[#292D33] border-[#3E444D] text-slate-200 hover:bg-[#353A42]"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                  ? "bg-[#262A30] border-[#3A3F47] text-slate-200 hover:bg-[#2F343C]"
+                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
               }`}
             >
               Back
@@ -621,320 +747,369 @@ const MissionReport: React.FC<MissionReportProps> = ({
         </div>
       </div>
 
-      {/* Mission Summary Stat Strip (4 cards, consistent with MissionExplore & SystemStats) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 xl:gap-3 shrink-0">
-        <div className={`${cardClass} px-3.5 py-2.5 xl:px-4 xl:py-3`}>
-          <div className={`text-xs font-medium truncate ${mutedText}`}>Mission</div>
-          <div
-            className={`text-base xl:text-lg font-bold font-mono mt-0.5 truncate ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
-          >
-            {missionTitle}
-          </div>
-        </div>
-
-        <div className={`${cardClass} px-3.5 py-2.5 xl:px-4 xl:py-3`}>
-          <div className={`text-xs font-medium truncate ${mutedText}`}>Duration</div>
-          <div
-            className={`text-base xl:text-lg font-bold font-mono mt-0.5 truncate ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
-          >
-            {formatDuration(durationMs)}
-          </div>
-        </div>
-
-        <div className={`${cardClass} px-3.5 py-2.5 xl:px-4 xl:py-3`}>
-          <div className={`text-xs font-medium truncate ${mutedText}`}>Total Alerts</div>
-          <div className="text-base xl:text-lg font-bold font-mono mt-0.5 text-[#E5A12B] truncate">
-            {summary.total.toLocaleString()}
-          </div>
-        </div>
-
-        <div className={`${cardClass} px-3.5 py-2.5 xl:px-4 xl:py-3`}>
-          <div className={`text-xs font-medium truncate ${mutedText}`}>Active Cameras</div>
-          <div
-            className={`text-base xl:text-lg font-bold font-mono mt-0.5 truncate ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
-          >
-            {summary.cameraCount || "—"}
-          </div>
-        </div>
-      </div>
-
-      {/* Middle 2-Column Grid: Status Breakdown & Classification Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 shrink-0">
-        {/* Status Breakdown Card */}
-        <div className={`${cardClass} flex flex-col`}>
-          <div className={cardHeaderClass}>
-            <h2 className={headingClass}>Status Breakdown</h2>
-            <span className={`text-xs font-mono ${mutedText}`}>
-              Avg Size: {summary.avgSize > 0 ? `${summary.avgSize.toFixed(1)} mm` : "—"} (
-              {summary.minSize > 0
-                ? `${summary.minSize.toFixed(0)}–${summary.maxSize.toFixed(0)} mm`
-                : "—"}
-              )
-            </span>
-          </div>
-
-          <div className="p-3.5 xl:p-4 flex-1 flex items-center">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full">
-              <div className="rounded-lg p-3 bg-[#E5A12B]/10 border border-[#E5A12B]/30">
-                <div className="text-[11px] font-semibold text-[#E5A12B]">Pending</div>
-                <div
-                  className={`text-xl font-bold font-mono mt-0.5 ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {summary.pending}
-                </div>
-              </div>
-
-              <div className="rounded-lg p-3 bg-[#00B957]/10 border border-[#00B957]/30">
-                <div className="text-[11px] font-semibold text-[#00B957]">Confirmed</div>
-                <div
-                  className={`text-xl font-bold font-mono mt-0.5 ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {summary.accepted}
-                </div>
-              </div>
-
-              <div className="rounded-lg p-3 bg-[#4C9FE8]/10 border border-[#4C9FE8]/30">
-                <div className="text-[11px] font-semibold text-[#4C9FE8]">Cleared</div>
-                <div
-                  className={`text-xl font-bold font-mono mt-0.5 ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {summary.cleared}
-                </div>
-              </div>
-
-              <div className="rounded-lg p-3 bg-[#D51F32]/10 border border-[#D51F32]/30">
-                <div className="text-[11px] font-semibold text-[#D51F32] dark:text-rose-400">
-                  False
-                </div>
-                <div
-                  className={`text-xl font-bold font-mono mt-0.5 ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {summary.rejected}
-                </div>
-              </div>
+      {/* Formal Report Sheet */}
+      <article
+        className={`max-w-[920px] mx-auto border shadow-sm p-6 sm:p-8 space-y-8 ${
+          isDark
+            ? "bg-[#262A30] border-[#3A3F47] text-slate-100"
+            : "bg-white border-slate-300 text-slate-900"
+        }`}
+      >
+        {/* Document Masthead */}
+        <header
+          className={`pb-5 border-b-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4 ${
+            isDark ? "border-slate-300" : "border-slate-900"
+          }`}
+        >
+          <div>
+            <div className={`text-[10px] font-bold uppercase tracking-[0.16em] ${mutedText}`}>
+              ZOID Airfield FOD Inspection Report
+            </div>
+            <h1 className="text-[22px] font-bold leading-tight mt-1">
+              {missionTitle}
+            </h1>
+            <div className={`text-xs font-mono mt-1 ${mutedText}`}>
+              Mission ID: {missionNumber ?? "—"}
             </div>
           </div>
-        </div>
 
-        {/* Classification Breakdown Card */}
-        <div className={`${cardClass} flex flex-col`}>
-          <div className={cardHeaderClass}>
-            <h2 className={headingClass}>Classification Breakdown</h2>
-            <span className={`text-xs font-mono ${mutedText}`}>
-              {summary.classEntries.length} classes
-            </span>
-          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:text-right">
+            <dt className={mutedText}>Status</dt>
+            <dd className="font-semibold">{statusText}</dd>
+            <dt className={mutedText}>Duration</dt>
+            <dd className="font-mono font-semibold">{formatDuration(durationMs)}</dd>
+            <dt className={mutedText}>Date</dt>
+            <dd className="font-mono">{generatedAt.toLocaleString()}</dd>
+            <dt className={mutedText}>Prepared By</dt>
+            <dd className="font-medium">
+              {preparedBy} ({preparedRole})
+            </dd>
+          </dl>
+        </header>
 
-          <div className="p-3.5 xl:p-4 flex-1 flex flex-col justify-center">
-            {summary.classEntries.length === 0 ? (
-              <p className={`text-xs italic py-4 text-center ${mutedText}`}>
-                No FOD detections recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {summary.classEntries.map(([cls, cnt]) => {
-                  const pct = summary.total > 0 ? Math.round((cnt / summary.total) * 100) : 0;
-                  const barColor = CLASS_COLORS[cls] || "bg-[#4C9FE8]";
-                  return (
-                    <div key={cls} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span
-                          className={`font-semibold ${
-                            isDark ? "text-slate-200" : "text-slate-700"
-                          }`}
-                        >
-                          {cls}
-                        </span>
-                        <span className={`font-mono ${mutedText}`}>
-                          {cnt.toLocaleString()} ({pct}%)
-                        </span>
-                      </div>
-                      <div
-                        className={`h-2 w-full rounded-full overflow-hidden ${
-                          isDark ? "bg-[#22262B]" : "bg-slate-100"
-                        }`}
-                      >
-                        <div
-                          className={`h-full rounded-full ${barColor}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+        {/* 1. Mission Summary */}
+        <section>
+          <h2 className={sectionTitle}>1. Mission Summary</h2>
+          <table className={`w-full border-collapse border text-xs ${borderCol}`}>
+            <tbody>
+              <tr>
+                <th className={`w-1/4 text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Total Detections
+                </th>
+                <td className={`w-1/4 font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {summary.total.toLocaleString()}
+                </td>
+                <th className={`w-1/4 text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Average Size
+                </th>
+                <td className={`w-1/4 font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {summary.avgSize > 0 ? `${summary.avgSize.toFixed(1)} mm` : "—"}
+                </td>
+              </tr>
+              <tr>
+                <th className={`text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Inspection Duration
+                </th>
+                <td className={`font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {formatDuration(durationMs)}
+                </td>
+                <th className={`text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Maximum Size
+                </th>
+                <td className={`font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {summary.maxSize > 0 ? `${summary.maxSize.toFixed(1)} mm` : "—"}
+                </td>
+              </tr>
+              <tr>
+                <th className={`text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Geo-located FODs
+                </th>
+                <td className={`font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {summary.points.length.toLocaleString()}
+                </td>
+                <th className={`text-left font-medium px-3 py-2 border ${softBorder} ${labelCell}`}>
+                  Size Range
+                </th>
+                <td className={`font-mono font-semibold px-3 py-2 border ${softBorder}`}>
+                  {summary.sizeCount > 0
+                    ? `${summary.minSize.toFixed(1)} – ${summary.maxSize.toFixed(1)} mm`
+                    : "—"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          {summary.classEntries.length > 0 && (
+            <div className="mt-4">
+              <div className={`text-[11px] font-semibold mb-1.5 ${mutedText}`}>
+                Material Classification
               </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* FOD Size Range Bar Graph */}
-      <div className={`${cardClass} shrink-0 flex flex-col`}>
-        <div className={cardHeaderClass}>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className={headingClass}>FOD Size Distribution</h2>
-            <span className={`text-xs ${mutedText}`}>
-              {summary.sizeCount > 0
-                ? `${summary.sizeCount.toLocaleString()} measured · Range ${summary.minSize.toFixed(0)}–${summary.maxSize.toFixed(0)} mm`
-                : "No size measurements recorded"}
-            </span>
-          </div>
-          {summary.avgSize > 0 && (
-            <span className={`text-xs font-mono ${mutedText}`}>
-              Avg {summary.avgSize.toFixed(1)} mm
-            </span>
-          )}
-        </div>
-
-        <div className="p-3.5 xl:p-4">
-          {summary.sizeCount === 0 ? (
-            <p className={`text-xs italic py-6 text-center ${mutedText}`}>
-              No FOD size data recorded yet.
-            </p>
-          ) : (
-            <div className="relative pt-5">
-              {/* Subtle horizontal reference gridlines */}
-              <div className="pointer-events-none absolute inset-x-0 top-5 bottom-8 flex flex-col justify-between">
-                {[0, 1, 2, 3].map((line) => (
-                  <div
-                    key={line}
-                    className={`w-full border-t border-dashed ${
-                      isDark ? "border-[#383D44]" : "border-slate-200"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <div className="relative z-10 grid grid-cols-5 sm:grid-cols-10 gap-2 items-end h-44">
-                {summary.sizeBuckets.map((bucket) => {
-                  const heightPct =
-                    summary.maxSizeBucketCount > 0
-                      ? (bucket.count / summary.maxSizeBucketCount) * 100
-                      : 0;
-                  return (
-                    <div
-                      key={bucket.key}
-                      className="group h-full flex flex-col items-center justify-end"
-                      title={`${bucket.label}: ${bucket.count.toLocaleString()} FODs (${bucket.pct}%)`}
-                    >
-                      <div className="w-full flex-1 flex flex-col items-center justify-end min-h-0">
-                        <span
-                          className={`text-[11px] font-mono font-semibold mb-1 truncate max-w-full ${
-                            isDark ? "text-slate-200" : "text-slate-700"
-                          }`}
-                        >
-                          {bucket.count.toLocaleString()}
-                        </span>
-                        <div
-                          className={`w-full max-w-[44px] rounded-t-md transition-all duration-500 ease-out group-hover:opacity-85 ${
-                            bucket.count > 0 ? bucket.color : isDark ? "bg-[#353A42]" : "bg-slate-200"
-                          }`}
-                          style={{
-                            height:
-                              bucket.count > 0
-                                ? `${Math.max(4, Math.round(heightPct))}%`
-                                : "2px",
-                          }}
-                        />
-                      </div>
-                      <div className="mt-2 text-center leading-tight w-full">
-                        <div
-                          className={`text-[10px] font-semibold truncate ${
-                            isDark ? "text-slate-300" : "text-slate-700"
-                          }`}
-                        >
-                          {bucket.rangeText}
-                        </div>
-                        <div className={`text-[9px] font-mono ${mutedText}`}>
-                          mm · {bucket.pct}%
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <table className={`w-full border-collapse border text-xs ${borderCol}`}>
+                <thead>
+                  <tr className={`border-b ${headRow}`}>
+                    <th className="text-left font-semibold px-3 py-2">Material Class</th>
+                    <th className="text-right font-semibold px-3 py-2 w-28">Detections</th>
+                    <th className="text-right font-semibold px-3 py-2 w-24">Share</th>
+                    <th className="px-3 py-2 w-40 hidden sm:table-cell" />
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDark ? "divide-[#343942]" : "divide-slate-200"}`}>
+                  {summary.classEntries.map(([cls, cnt]) => {
+                    const pct = summary.total > 0 ? (cnt / summary.total) * 100 : 0;
+                    return (
+                      <tr key={cls}>
+                        <td className="px-3 py-2 font-medium">{cls}</td>
+                        <td className="px-3 py-2 text-right font-mono">{cnt.toLocaleString()}</td>
+                        <td className={`px-3 py-2 text-right font-mono ${mutedText}`}>
+                          {pct.toFixed(1)}%
+                        </td>
+                        <td className="px-3 py-2 hidden sm:table-cell">
+                          <div
+                            className={`h-1.5 w-full ${
+                              isDark ? "bg-[#343942]" : "bg-slate-200"
+                            }`}
+                          >
+                            <div
+                              className={`h-full ${isDark ? "bg-slate-300" : "bg-slate-700"}`}
+                              style={{ width: `${Math.min(100, pct)}%` }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-        </div>
-      </div>
+        </section>
 
-      {/* Bottom Card: Spatial Density Heatmap */}
-      <div className={`${cardClass} flex-1 min-h-[240px] flex flex-col`}>
-        <div className={cardHeaderClass}>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className={headingClass}>Spatial Density Heatmap</h2>
-            <span className={`text-xs ${mutedText}`}>
-              {summary.points.length.toLocaleString()} geo-located detections · Peak cell:{" "}
-              <span
-                className={`font-mono font-semibold ${
-                  isDark ? "text-slate-200" : "text-slate-700"
-                }`}
-              >
-                {heatmapMeta.peakCount}
-              </span>{" "}
-              FODs
-            </span>
-          </div>
+        {/* 2. FOD Action */}
+        <section>
+          <h2 className={sectionTitle}>2. FOD Action</h2>
+          <table className={`w-full border-collapse border text-xs ${borderCol}`}>
+            <thead>
+              <tr className={`border-b ${headRow}`}>
+                <th className="text-left font-semibold px-3 py-2">Action Status</th>
+                <th className="text-right font-semibold px-3 py-2 w-24">Count</th>
+                <th className="text-right font-semibold px-3 py-2 w-24">Share</th>
+                <th className="text-left font-semibold px-3 py-2">Notes</th>
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${isDark ? "divide-[#343942]" : "divide-slate-200"}`}>
+              {[
+                {
+                  label: "Confirmed",
+                  dot: "bg-red-600",
+                  count: summary.accepted,
+                  note: "Action required — awaiting clearance",
+                },
+                {
+                  label: "Cleared",
+                  dot: "bg-sky-600",
+                  count: summary.cleared,
+                  note: "Removed from runway",
+                },
+                {
+                  label: "Pending Review",
+                  dot: "bg-amber-500",
+                  count: summary.pending,
+                  note: "Awaiting verification",
+                },
+                {
+                  label: "False Positive",
+                  dot: "bg-slate-400",
+                  count: summary.rejected,
+                  note: "Dismissed non-FOD",
+                },
+              ].map((row) => {
+                const pct = summary.total > 0 ? (row.count / summary.total) * 100 : 0;
+                return (
+                  <tr key={row.label}>
+                    <td className="px-3 py-2 font-medium">
+                      <span className="inline-flex items-center gap-2">
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${row.dot}`} />
+                        {row.label}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold">
+                      {row.count.toLocaleString()}
+                    </td>
+                    <td className={`px-3 py-2 text-right font-mono ${mutedText}`}>
+                      {pct.toFixed(1)}%
+                    </td>
+                    <td className={`px-3 py-2 ${mutedText}`}>{row.note}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className={`border-t font-semibold ${borderCol} ${labelCell}`}>
+                <td className="px-3 py-2">Total</td>
+                <td className="px-3 py-2 text-right font-mono">{summary.total.toLocaleString()}</td>
+                <td className="px-3 py-2 text-right font-mono">100.0%</td>
+                <td className={`px-3 py-2 font-normal ${mutedText}`}>
+                  Reviewed: <span className="font-mono font-semibold">{summary.reviewPct}%</span>
+                  <span className="mx-2">·</span>
+                  Cleared of Confirmed:{" "}
+                  <span className="font-mono font-semibold">{summary.clearedOfConfirmedPct}%</span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
 
-          <div className="flex items-center gap-2 text-[11px]">
-            <span className={mutedText}>Low</span>
-            <div className="flex h-2 w-24 rounded-full overflow-hidden">
-              <div className="flex-1 bg-[#4C9FE8]/65" />
-              <div className="flex-1 bg-[#00B957]/75" />
-              <div className="flex-1 bg-[#E5A12B]/85" />
-              <div className="flex-1 bg-[#D51F32]" />
+        {/* 3. Heatmap */}
+        <section>
+          <div className={`flex items-baseline justify-between gap-3 pb-1.5 mb-3 border-b ${borderCol}`}>
+            <h2 className={`text-[11px] font-bold uppercase tracking-[0.12em] ${isDark ? "text-slate-200" : "text-slate-900"}`}>
+              3. Heatmap
+            </h2>
+            <div className={`flex items-center gap-2 text-[10px] ${mutedText}`}>
+              <span>Low</span>
+              <span className="inline-flex h-2 w-20 border border-slate-300 dark:border-[#3A3F47]">
+                <span className="flex-1 bg-[#6495C2]/40" />
+                <span className="flex-1 bg-[#3B82B4]/60" />
+                <span className="flex-1 bg-[#D97706]/70" />
+                <span className="flex-1 bg-[#B91C1C]/85" />
+              </span>
+              <span>High</span>
             </div>
-            <span className={mutedText}>High</span>
           </div>
-        </div>
 
-        <div className="p-3.5 xl:p-4 flex-1 flex flex-col justify-between gap-2 min-h-0">
-          <div
-            className={`relative flex-1 min-h-[160px] w-full overflow-hidden rounded-lg border ${
-              isDark ? "border-[#383D44]" : "border-slate-200"
-            }`}
-          >
+          <div className={`relative w-full overflow-hidden border ${borderCol}`}>
             <canvas
               ref={heatmapCanvasRef}
-              width={960}
-              height={260}
-              className="w-full h-full block"
+              width={840}
+              height={240}
+              className="w-full h-auto block"
             />
             {summary.points.length === 0 && (
-              <div
-                className={`absolute inset-0 flex items-center justify-center text-xs ${mutedText}`}
-              >
+              <div className={`absolute inset-0 flex items-center justify-center text-xs italic ${mutedText}`}>
                 No geo-located FOD coordinates available for heatmap.
               </div>
             )}
           </div>
 
           {summary.points.length > 0 && (
-            <div className={`flex justify-between text-[11px] font-mono shrink-0 ${mutedText}`}>
+            <div className={`mt-2 flex flex-wrap justify-between gap-2 text-[11px] font-mono ${mutedText}`}>
               <span>
                 SW: {heatmapMeta.minLat.toFixed(5)}, {heatmapMeta.minLon.toFixed(5)}
+              </span>
+              <span>
+                Peak Cell: {heatmapMeta.peakCount} FODs @ {heatmapMeta.peakLat.toFixed(5)},{" "}
+                {heatmapMeta.peakLon.toFixed(5)}
               </span>
               <span>
                 NE: {heatmapMeta.maxLat.toFixed(5)}, {heatmapMeta.maxLon.toFixed(5)}
               </span>
             </div>
           )}
-        </div>
-      </div>
+        </section>
+
+        {/* 4. Biggest FODs */}
+        <section>
+          <div className={`flex items-baseline justify-between gap-3 pb-1.5 mb-3 border-b ${borderCol}`}>
+            <h2 className={`text-[11px] font-bold uppercase tracking-[0.12em] ${isDark ? "text-slate-200" : "text-slate-900"}`}>
+              4. Biggest FODs
+            </h2>
+            <span className={`text-[11px] font-mono ${mutedText}`}>
+              Top {top10Biggest.length} by size
+            </span>
+          </div>
+
+          {top10Biggest.length === 0 ? (
+            <p className={`text-xs italic py-4 ${mutedText}`}>No FOD detections recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className={`w-full border-collapse border text-xs ${borderCol}`}>
+                <thead>
+                  <tr className={`border-b ${headRow}`}>
+                    <th className="text-left font-semibold px-3 py-2 w-10">#</th>
+                    <th className="text-left font-semibold px-3 py-2 w-24">Frame</th>
+                    <th className="text-left font-semibold px-3 py-2 w-20">Group</th>
+                    <th className="text-right font-semibold px-3 py-2 w-24">Size</th>
+                    <th className="text-left font-semibold px-3 py-2">Class</th>
+                    <th className="text-left font-semibold px-3 py-2 w-32">Action</th>
+                    <th className="text-left font-semibold px-3 py-2">Coordinates</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDark ? "divide-[#343942]" : "divide-slate-200"}`}>
+                  {top10Biggest.map((f, idx) => {
+                    const st = normalizeStatus(f);
+                    const sm = statusMeta(st);
+                    const cls = String(f?.class || f?.className || f?.class_name || "Unknown");
+                    const szNum = Number(f?.size);
+                    const pt = extractLatLon(f);
+                    const imgMission = missionNumber ?? f?.missionId;
+                    const imgSrc =
+                      imgMission != null && f?.groupId != null && f?.id
+                        ? `${config.ImagesBase}/${imgMission}/${f.groupId}/${f.id}.jpg`
+                        : "";
+                    return (
+                      <tr key={f?.id ?? `${f?.groupId}-${idx}`}>
+                        <td className={`px-3 py-2 font-mono ${mutedText}`}>{idx + 1}</td>
+                        <td className="px-3 py-2">
+                          <div
+                            className={`w-[76px] h-[52px] overflow-hidden rounded border ${softBorder} ${
+                              isDark ? "bg-[#1C1F24]" : "bg-slate-100"
+                            }`}
+                          >
+                            {imgSrc ? (
+                              <Image
+                                src={imgSrc}
+                                localPath={f?.imagePath}
+                                alt={`FOD #${f?.groupId ?? idx + 1}`}
+                                width={76}
+                                height={52}
+                                className="w-[76px] h-[52px] object-cover block"
+                              />
+                            ) : (
+                              <div className={`w-full h-full flex items-center justify-center text-[10px] ${mutedText}`}>
+                                —
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 font-mono font-medium">#{f?.groupId ?? "—"}</td>
+                        <td className="px-3 py-2 text-right font-mono font-bold">
+                          {isFinite(szNum) && szNum > 0 ? `${szNum.toFixed(1)} mm` : "—"}
+                        </td>
+                        <td className="px-3 py-2">{cls}</td>
+                        <td className="px-3 py-2">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className={`h-2 w-2 rounded-full shrink-0 ${sm.dot}`} />
+                            <span>{sm.label}</span>
+                          </span>
+                        </td>
+                        <td className={`px-3 py-2 font-mono ${mutedText}`}>
+                          {pt ? `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}` : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Sign-off Footer */}
+        <footer className={`pt-8 border-t grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs ${softBorder}`}>
+          <div>
+            <div className={`border-b pb-6 mb-1.5 ${borderCol}`} />
+            <div className={mutedText}>
+              Prepared By: <span className={isDark ? "text-slate-200" : "text-slate-800"}>{preparedBy}</span> ({preparedRole})
+            </div>
+          </div>
+          <div>
+            <div className={`border-b pb-6 mb-1.5 ${borderCol}`} />
+            <div className={mutedText}>
+              Reviewed &amp; Approved By (Senior Planner)
+            </div>
+          </div>
+        </footer>
+      </article>
     </div>
   );
 };

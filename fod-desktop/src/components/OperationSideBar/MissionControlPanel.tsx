@@ -4,7 +4,11 @@ import { AppDispatch, RootState } from "@/store";
 import { BarLoader } from "../commen/loader";
 import axiosClient from "@/utils/axios";
 import { Auth } from "@/utils/auth";
-import { isOperatorOrCollectorRole, normalizeRole } from "@/utils/roles";
+import {
+  isAdminOrAboveRole,
+  isOperatorOrCollectorRole,
+  normalizeRole,
+} from "@/utils/roles";
 import { pause_resumeMission } from "@/store/slices/missionState-slice";
 import {
   exitMission,
@@ -55,6 +59,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
     };
   }, []);
 
+  const isAdmin = isAdminOrAboveRole(userRole);
   const isCollectorOrOperator = isOperatorOrCollectorRole(userRole);
   const isCollector = normalizeRole(userRole) === "COLLECTOR";
 
@@ -226,7 +231,8 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
         </button>
         )}
 
-        {/* 3. ALERTS */}
+        {/* 3. ALERTS (hidden for Admin) */}
+        {!isAdmin && (
         <button
           type="button"
           onClick={() => {
@@ -246,6 +252,7 @@ const MissionControlPanel = ({ tab, setTab }: any) => {
           <RxBell className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           <span className={navLabel}>{t("alerts")}</span>
         </button>
+        )}
 
         {/* 4. MAP */}
         <button

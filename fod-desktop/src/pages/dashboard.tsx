@@ -25,18 +25,27 @@ import MissionReport from "@/components/mission/missionReport";
 import Setting from "@/components/setting/setting";
 import ErrorBoundary from "@/components/commen/ErrorBoundary";
 import { Auth } from "@/utils/auth";
-import { isOperatorOrCollectorRole, normalizeRole } from "@/utils/roles";
+import {
+  isAdminOrAboveRole,
+  isOperatorOrCollectorRole,
+  normalizeRole,
+} from "@/utils/roles";
 
 const MissionControl = () => {
   // Real-time channel to the internal GUI socket server (fod alerts,
   // fodGroup status updates, mission terminate, health broadcasts).
   useSocket();
   const dispatch = useDispatch();
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(() =>
+    isAdminOrAboveRole(normalizeRole(Auth.getCurrentUser()?.role))
+      ? "home"
+      : "dashboard"
+  );
   const [isPreMissionSetupOpen, setIsPreMissionSetupOpen] = useState(false);
   const [userRole, setUserRole] = useState<string>(() =>
     normalizeRole(Auth.getCurrentUser()?.role)
   );
+  const isAdmin = isAdminOrAboveRole(userRole);
   const isCollectorOrOperator = isOperatorOrCollectorRole(userRole);
 
   useEffect(() => {
@@ -57,13 +66,20 @@ const MissionControl = () => {
     if (isCollectorOrOperator && (tab === "home" || tab === "reports")) {
       setTab("dashboard");
     }
-  }, [isCollectorOrOperator, tab]);
+    if (isAdmin && tab === "dashboard") {
+      setTab("home");
+    }
+  }, [isCollectorOrOperator, isAdmin, tab]);
   const missionState = useSelector((store: RootState) => store.MissionState);
   useMissionFodSync(missionState?.missionNumber);
 
   // Reset UI panels, drawers, modals, and active tab to defaults whenever a mission opens or changes.
   useEffect(() => {
-    setTab("dashboard");
+    setTab(
+      isAdminOrAboveRole(normalizeRole(Auth.getCurrentUser()?.role))
+        ? "home"
+        : "dashboard"
+    );
     setIsPreMissionSetupOpen(false);
     dispatch(reset_SelectedFod());
     dispatch(reset_DetailedViewFod());
@@ -104,6 +120,9 @@ const MissionControl = () => {
     if (isCollectorOrOperator && (name === "home" || name === "reports")) {
       return;
     }
+    if (isAdmin && name === "dashboard") {
+      return;
+    }
     if (isFodFinalReviewOpen) {
       dispatch(setFodFinalReview(false) as any);
       dispatch(reset_SelectedFod());
@@ -115,12 +134,11 @@ const MissionControl = () => {
       return;
     }
     if (tab == name) {
-      setTab("dashboard");
+      setTab(isAdmin ? "home" : "dashboard");
     } else {
       setTab(name);
     }
   };
-  console.log("Spinning Dashboard");
   const exitTransition = missionState?.exitTransition;
   const isTerminating = exitTransition?.mode === "terminate";
   const exitMissionLabel =

@@ -223,7 +223,7 @@ const SelfStatus = () => {
 
   const tabletItem = (
     <StatusItem
-      label="Tablet"
+      label="GNSS"
       icon={<TabletIcon />}
       ok={hasCoords}
       mono={hasCoords}

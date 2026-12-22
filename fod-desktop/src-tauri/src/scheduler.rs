@@ -621,7 +621,7 @@ impl Drop for SyncFodGuard {
     }
 }
 
-const FOD_SYNC_PAGE_LIMIT: i32 = 50;
+const FOD_SYNC_PAGE_LIMIT: i32 = 200;
 const FOD_SYNC_PAGE_CONCURRENCY: usize = 4;
 const FOD_SYNC_IMAGE_CONCURRENCY: usize = 16;
 
@@ -902,18 +902,37 @@ async fn apply_fod_groups_batch(
 
     tx.commit().await?;
 
-    for (gid, group_mission_id, st) in gui_events {
-        state.emit_gui(
-            "update",
-            &json!({
-                "type": "fodGroup",
-                "message": {
-                    "groupId": gid,
-                    "missionId": group_mission_id,
-                    "status": st
-                }
-            }),
-        );
+    if gui_events.len() > 10 {
+        // Coalesce bulk sync bursts into a single summary event so the React UI stays responsive.
+        if let Some(&(gid, group_mission_id, st)) = gui_events.last() {
+            state.emit_gui(
+                "update",
+                &json!({
+                    "type": "fodGroup",
+                    "message": {
+                        "groupId": gid,
+                        "missionId": group_mission_id,
+                        "status": st,
+                        "bulk": true,
+                        "count": gui_events.len()
+                    }
+                }),
+            );
+        }
+    } else {
+        for (gid, group_mission_id, st) in gui_events {
+            state.emit_gui(
+                "update",
+                &json!({
+                    "type": "fodGroup",
+                    "message": {
+                        "groupId": gid,
+                        "missionId": group_mission_id,
+                        "status": st
+                    }
+                }),
+            );
+        }
     }
 
     Ok(all_ready)
@@ -1004,32 +1023,50 @@ pub async fn sync_fod(state: &AppState, mission_id: i64) -> anyhow::Result<()> {
         }
     }
 
-    // Fetch remaining pages in concurrent windows of FOD_SYNC_PAGE_CONCURRENCY
-    // so gRPC network I/O, JPEG disk writes, and SQLite commits run in batched parallel pipelines.
+    // Fetch remaining pages in pipelined concurrent windows: overlap gRPC network
+    // fetch of the next window with disk/SQLite persistence of the current window.
     if total_pages > 1 {
-        let mut next_page = 2i32;
-        while next_page <= total_pages {
-            let end_page = (next_page + FOD_SYNC_PAGE_CONCURRENCY as i32 - 1).min(total_pages);
-            let pages: Vec<i32> = (next_page..=end_page).collect();
-
-            let responses: Vec<Option<proto_defination::fod_group::FodGroupListResponse>> =
+        let fetch_window = |start_p: i32, end_p: i32| {
+            let st = state.clone();
+            async move {
+                let pages: Vec<i32> = (start_p..=end_p).collect();
                 stream::iter(pages)
-                    .map(|p| async move {
-                        crate::services::fetch_groups_page(
-                            state,
-                            mission_id,
-                            p,
-                            FOD_SYNC_PAGE_LIMIT,
-                            query_since_ms,
-                        )
-                        .await
+                    .map(|p| {
+                        let st_inner = st.clone();
+                        async move {
+                            crate::services::fetch_groups_page(
+                                &st_inner,
+                                mission_id,
+                                p,
+                                FOD_SYNC_PAGE_LIMIT,
+                                query_since_ms,
+                            )
+                            .await
+                        }
                     })
                     .buffered(FOD_SYNC_PAGE_CONCURRENCY)
-                    .collect()
-                    .await;
+                    .collect::<Vec<_>>()
+                    .await
+            }
+        };
+
+        let mut next_page = 2i32;
+        let first_end = (next_page + FOD_SYNC_PAGE_CONCURRENCY as i32 - 1).min(total_pages);
+        let mut current_responses = fetch_window(next_page, first_end).await;
+        next_page = first_end + 1;
+
+        loop {
+            let next_fut = if next_page <= total_pages {
+                let end_p = (next_page + FOD_SYNC_PAGE_CONCURRENCY as i32 - 1).min(total_pages);
+                let fut = fetch_window(next_page, end_p);
+                next_page = end_p + 1;
+                Some(fut)
+            } else {
+                None
+            };
 
             let mut window_groups = Vec::new();
-            for res_opt in responses {
+            for res_opt in current_responses {
                 match res_opt {
                     Some(res) => window_groups.extend(res.groups),
                     None => {
@@ -1038,17 +1075,31 @@ pub async fn sync_fod(state: &AppState, mission_id: i64) -> anyhow::Result<()> {
                 }
             }
 
-            if !window_groups.is_empty() {
-                any_rows = true;
-                if !apply_fod_groups_batch(state, window_groups, &mut max_seen_updated_ms).await? {
-                    completed = false;
+            let apply_fut = async {
+                if !window_groups.is_empty() {
+                    any_rows = true;
+                    if !apply_fod_groups_batch(state, window_groups, &mut max_seen_updated_ms).await?
+                    {
+                        completed = false;
+                    }
+                }
+                Ok::<(), anyhow::Error>(())
+            };
+
+            match next_fut {
+                Some(nf) => {
+                    let (apply_res, next_responses) = tokio::join!(apply_fut, nf);
+                    apply_res?;
+                    if !completed {
+                        break;
+                    }
+                    current_responses = next_responses;
+                }
+                None => {
+                    apply_fut.await?;
+                    break;
                 }
             }
-
-            if !completed {
-                break;
-            }
-            next_page = end_page + 1;
         }
     }
 

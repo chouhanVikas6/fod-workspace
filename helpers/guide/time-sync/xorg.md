@@ -1,0 +1,1 @@
+for kiosk mode server ubuntu + xorg

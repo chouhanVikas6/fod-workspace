@@ -89,31 +89,31 @@ impl FodGroupServiceImpl {
         let fetched = self.db.get_fods_by_ids(&ids).await.unwrap_or_default();
         let by_id: HashMap<Uuid, FodRow> = fetched.into_iter().map(|f| (f.id, f)).collect();
 
-        let mut out = Vec::with_capacity(rows.len());
-        for g in rows {
-            let mut entity = g.to_proto();
-            let row_opt = g
-                .biggest_fod
-                .and_then(|id| by_id.get(&id).cloned());
-            let row_opt = match row_opt {
-                Some(r) => Some(r),
-                None => self
-                    .db
-                    .get_biggest_fod_for_group(g.mission_id, g.group_id)
-                    .await
-                    .ok()
-                    .flatten(),
-            };
-            if let Some(row) = row_opt {
-                if entity.biggest_fod.is_none() {
-                    entity.biggest_fod = Some(row.id.to_string());
-                    entity.biggest_fod_size = Some(row.size);
+        let stream = futures::StreamExt::map(futures::stream::iter(rows), |g| {
+            let by_id_ref = &by_id;
+            async move {
+                let mut entity = g.to_proto();
+                let row_opt = g.biggest_fod.and_then(|id| by_id_ref.get(&id).cloned());
+                let row_opt = match row_opt {
+                    Some(r) => Some(r),
+                    None => self
+                        .db
+                        .get_biggest_fod_for_group(g.mission_id, g.group_id)
+                        .await
+                        .ok()
+                        .flatten(),
+                };
+                if let Some(row) = row_opt {
+                    if entity.biggest_fod.is_none() {
+                        entity.biggest_fod = Some(row.id.to_string());
+                        entity.biggest_fod_size = Some(row.size);
+                    }
+                    entity.primary_fod = Some(self.build_fod_proto_with_frame(&row).await);
                 }
-                entity.primary_fod = Some(self.build_fod_proto_with_frame(&row).await);
+                entity
             }
-            out.push(entity);
-        }
-        out
+        });
+        futures::StreamExt::collect(futures::StreamExt::buffered(stream, 16)).await
     }
 }
 
@@ -129,7 +129,7 @@ impl FodGroupService for FodGroupServiceImpl {
             limit: 50,
         });
         let page = pagination.page.max(1) as i64;
-        let limit = pagination.limit.clamp(1, 50) as i64;
+        let limit = pagination.limit.clamp(1, 200) as i64;
         let offset = (page - 1) * limit;
         let updated_since = req
             .updated_since_ms

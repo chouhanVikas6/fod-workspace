@@ -163,12 +163,14 @@ const MAX_CONCURRENT_REQUESTS = 12;
         function needsIpcResolution(src: unknown): src is string {
           if (typeof src !== 'string' || !src) return false;
           if (src.startsWith('data:') || src.startsWith('blob:')) return false;
-          // Bundled static frontend assets (e.g. SVG icons or assets in /src/assets or /assets) are never camera FOD images
+          // Bundled static frontend assets (e.g. SVG icons, /assets/, /src/, or static /images/*.jpg like runway_pavement.jpg) are never camera FOD images
           if (
             src.includes('/assets/') ||
             src.startsWith('/src/') ||
             src.endsWith('.svg') ||
-            src.includes('.svg?')
+            src.includes('.svg?') ||
+            src === '/images/runway_aerial.jpg' ||
+            src === '/images/runway_pavement.jpg'
           ) {
             return false;
           }
