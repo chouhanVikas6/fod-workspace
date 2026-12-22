@@ -621,7 +621,307 @@ impl Drop for SyncFodGuard {
     }
 }
 
+const FOD_SYNC_PAGE_LIMIT: i32 = 50;
+const FOD_SYNC_PAGE_CONCURRENCY: usize = 4;
+const FOD_SYNC_IMAGE_CONCURRENCY: usize = 16;
+
+/// Returns `true` if every group in `groups` had its primary image ready and was persisted,
+/// or `false` if any group was deferred (so the caller will retry on the next tick without
+/// advancing the sync cursor past deferred items).
+async fn apply_fod_groups_batch(
+    state: &AppState,
+    groups: Vec<proto_defination::fod_group::FodGroupEntity>,
+    max_seen_updated_ms: &mut i64,
+) -> anyhow::Result<bool> {
+    use futures::stream::{self, StreamExt};
+
+    if groups.is_empty() {
+        return Ok(true);
+    }
+
+    // 1. Write inline JPEGs / fetch missing JPEGs concurrently BEFORE DB writes.
+    //    Any group whose primary FOD image cannot be confirmed on disk is deferred
+    //    so the desktop app NEVER displays metadata without its image.
+    let prepared: Vec<(proto_defination::fod_group::FodGroupEntity, bool)> = stream::iter(groups)
+        .map(|g| async move {
+            let ready = match g.primary_fod.as_ref() {
+                Some(pf) => crate::services::ensure_primary_fod_image(state, pf).await,
+                None => false,
+            };
+            (g, ready)
+        })
+        .buffer_unordered(FOD_SYNC_IMAGE_CONCURRENCY)
+        .collect()
+        .await;
+
+    let mut all_ready = true;
+    let ready_groups: Vec<proto_defination::fod_group::FodGroupEntity> = prepared
+        .into_iter()
+        .filter_map(|(g, ready)| {
+            if ready {
+                Some(g)
+            } else {
+                all_ready = false;
+                tracing::debug!(
+                    "sync_fod: deferring group {} (mission {}) until primary FOD + image are ready",
+                    g.group_id,
+                    g.mission_id
+                );
+                None
+            }
+        })
+        .collect();
+
+    if ready_groups.is_empty() {
+        return Ok(all_ready);
+    }
+
+    // 2. Apply all Fod + FodGroup upserts for ready groups inside a single SQLite transaction.
+    let mut tx = state.db.begin().await?;
+    let mut gui_events: Vec<(i32, i64, &'static str)> = Vec::new();
+    let now = crate::services::now_naive();
+
+    for g in ready_groups {
+        if let Some(ref pf) = g.primary_fod {
+            crate::services::upsert_primary_fod_exec(&mut *tx, pf).await;
+        }
+
+        let gid = g.group_id as i32;
+        let st = crate::services::proto_group_status_str(g.status);
+        let biggest_fod = g.biggest_fod.as_deref();
+        let biggest_fod_size = g.biggest_fod_size.map(|s| s as i32);
+
+        let id = uuid::Uuid::new_v4().to_string();
+        let created = chrono::DateTime::from_timestamp_millis(g.created_at)
+            .map(|dt| dt.naive_utc())
+            .unwrap_or(now);
+        let row_updated_ms = g.updated_at;
+        if row_updated_ms > *max_seen_updated_ms {
+            *max_seen_updated_ms = row_updated_ms;
+        }
+
+        let group_mission_id = g.mission_id;
+        let incoming_ver = g.version;
+        let incoming_vv: std::collections::BTreeMap<String, i64> = g
+            .version_vector
+            .into_iter()
+            .filter(|(_, v)| *v > 0)
+            .collect();
+        let incoming_vv_str =
+            serde_json::to_string(&incoming_vv).unwrap_or_else(|_| "{}".to_string());
+        let incoming_decided_at = g.decided_at_ms;
+        let incoming_updated_by = g.updated_by.as_str();
+
+        let local: Option<FodGroup> = match sqlx::query_as::<_, FodGroup>(
+            r#"SELECT * FROM "FodGroup" WHERE "groupId" = $1 AND "missionId" = $2"#,
+        )
+        .bind(gid)
+        .bind(group_mission_id)
+        .fetch_optional(&mut *tx)
+        .await
+        {
+            Ok(opt) => opt,
+            Err(e) => {
+                tracing::warn!("sync_fod check local group error: {e}");
+                None
+            }
+        };
+
+        let mut should_emit = false;
+        match local {
+            None => {
+                let insert_res = sqlx::query(
+                    r#"INSERT INTO "FodGroup" ("id","groupId","missionId","dirty","status","version","versionVector","decidedAtMs","updatedBy","biggestFodId","biggestFodSize","createdAt","updatedAt")
+                       VALUES ($1,$2,$3,false,$4,$5,$6,$7,$8,$9,$10,$11,$12)"#,
+                )
+                .bind(id)
+                .bind(gid)
+                .bind(group_mission_id)
+                .bind(st)
+                .bind(incoming_ver)
+                .bind(&incoming_vv_str)
+                .bind(incoming_decided_at)
+                .bind(incoming_updated_by)
+                .bind(biggest_fod)
+                .bind(biggest_fod_size)
+                .bind(created)
+                .bind(now)
+                .execute(&mut *tx)
+                .await;
+
+                if let Err(e) = insert_res {
+                    tracing::warn!("sync_fod insert FodGroup {gid} error: {e}");
+                } else {
+                    should_emit = true;
+                }
+            }
+            Some(local_g) => {
+                let local_ver = local_g.version.unwrap_or(0);
+                let local_vv = parse_vv_str(local_g.version_vector.as_deref());
+                let local_decided_at = local_g.decided_at_ms.unwrap_or(0);
+                let local_updated_by = local_g.updated_by.as_deref().unwrap_or("");
+                let local_dirty = local_g.dirty.unwrap_or(false);
+                let local_status_str = local_g.status.to_string();
+                let incoming_is_cleared = st == "CLEARED";
+
+                if incoming_is_cleared {
+                    let _ = sqlx::query(
+                        r#"UPDATE "FodGroup"
+                           SET "status" = 'CLEARED',
+                               "version" = $1,
+                               "versionVector" = $5,
+                               "decidedAtMs" = $6,
+                               "updatedBy" = $7,
+                               "dirty" = false,
+                               "updatedAt" = $4
+                           WHERE "groupId" = $2 AND "missionId" = $3"#,
+                    )
+                    .bind(incoming_ver)
+                    .bind(gid)
+                    .bind(group_mission_id)
+                    .bind(now)
+                    .bind(&incoming_vv_str)
+                    .bind(incoming_decided_at)
+                    .bind(incoming_updated_by)
+                    .execute(&mut *tx)
+                    .await;
+
+                    if local_g.status != FodGroupStatus::Cleared {
+                        should_emit = true;
+                    }
+                } else if local_g.status == FodGroupStatus::Cleared {
+                    // CLEARED is terminal; never downgrade a locally CLEARED group.
+                    if !local_dirty {
+                        let _ = sqlx::query(
+                            r#"UPDATE "FodGroup" SET "dirty" = true, "updatedAt" = $3 WHERE "groupId" = $1 AND "missionId" = $2"#,
+                        )
+                        .bind(gid)
+                        .bind(group_mission_id)
+                        .bind(now)
+                        .execute(&mut *tx)
+                        .await;
+                    }
+                } else if local_dirty {
+                    // Local operator decision in progress; retain local until resolved with upstream.
+                } else {
+                    let vv_order = if !incoming_vv.is_empty() || !local_vv.is_empty() {
+                        Some(compare_vv(&incoming_vv, &local_vv))
+                    } else {
+                        None
+                    };
+
+                    let take_incoming = match vv_order {
+                        Some(VvOrder::Greater) => true,
+                        Some(VvOrder::Less) => false,
+                        Some(VvOrder::Equal) => {
+                            local_status_str != st
+                                && incoming_wins_concurrent(
+                                    st,
+                                    incoming_decided_at,
+                                    incoming_updated_by,
+                                    &local_status_str,
+                                    local_decided_at,
+                                    local_updated_by,
+                                )
+                        }
+                        Some(VvOrder::Concurrent) => incoming_wins_concurrent(
+                            st,
+                            incoming_decided_at,
+                            incoming_updated_by,
+                            &local_status_str,
+                            local_decided_at,
+                            local_updated_by,
+                        ),
+                        None => {
+                            incoming_ver > local_ver
+                                || (incoming_ver == local_ver && local_status_str != st)
+                        }
+                    };
+
+                    let local_ahead = matches!(vv_order, Some(VvOrder::Less))
+                        || (matches!(vv_order, Some(VvOrder::Concurrent)) && !take_incoming)
+                        || (vv_order.is_none() && local_ver > incoming_ver);
+
+                    let biggest_changed =
+                        biggest_fod.is_some() && local_g.biggest_fod_id.as_deref() != biggest_fod;
+
+                    if take_incoming || (biggest_changed && !local_ahead) {
+                        let final_st = if take_incoming { st } else { &local_status_str };
+                        let status_changed = local_status_str != final_st;
+                        let mark_dirty_for_merge = matches!(vv_order, Some(VvOrder::Concurrent));
+                        let _ = sqlx::query(
+                            r#"UPDATE "FodGroup" SET
+                                "status" = $1,
+                                "version" = $2,
+                                "versionVector" = $8,
+                                "decidedAtMs" = $9,
+                                "updatedBy" = $10,
+                                "dirty" = $11,
+                                "biggestFodId" = COALESCE($3, "FodGroup"."biggestFodId"),
+                                "biggestFodSize" = COALESCE($4, "FodGroup"."biggestFodSize"),
+                                "updatedAt" = $7
+                            WHERE "groupId" = $5 AND "missionId" = $6"#,
+                        )
+                        .bind(final_st)
+                        .bind(incoming_ver)
+                        .bind(biggest_fod)
+                        .bind(biggest_fod_size)
+                        .bind(gid)
+                        .bind(group_mission_id)
+                        .bind(now)
+                        .bind(&incoming_vv_str)
+                        .bind(incoming_decided_at)
+                        .bind(incoming_updated_by)
+                        .bind(mark_dirty_for_merge)
+                        .execute(&mut *tx)
+                        .await;
+
+                        if status_changed {
+                            should_emit = true;
+                        }
+                    } else if local_ahead {
+                        // This desktop carries a newer or winning concurrent decision from another node
+                        // (e.g. Car -> Desktop -> ATC or ATC -> Desktop -> Car); mark dirty so resolveFodGroup pushes it!
+                        let _ = sqlx::query(
+                            r#"UPDATE "FodGroup" SET "dirty" = true, "updatedAt" = $3 WHERE "groupId" = $1 AND "missionId" = $2 AND COALESCE("dirty", false) = false"#,
+                        )
+                        .bind(gid)
+                        .bind(group_mission_id)
+                        .bind(now)
+                        .execute(&mut *tx)
+                        .await;
+                    }
+                }
+            }
+        }
+
+        if should_emit {
+            gui_events.push((gid, group_mission_id, st));
+        }
+    }
+
+    tx.commit().await?;
+
+    for (gid, group_mission_id, st) in gui_events {
+        state.emit_gui(
+            "update",
+            &json!({
+                "type": "fodGroup",
+                "message": {
+                    "groupId": gid,
+                    "missionId": group_mission_id,
+                    "status": st
+                }
+            }),
+        );
+    }
+
+    Ok(all_ready)
+}
+
 pub async fn sync_fod(state: &AppState, mission_id: i64) -> anyhow::Result<()> {
+    use futures::stream::{self, StreamExt};
+
     if SYNC_FOD_IN_FLIGHT
         .compare_exchange(
             false,
@@ -676,257 +976,80 @@ pub async fn sync_fod(state: &AppState, mission_id: i64) -> anyhow::Result<()> {
     let mut max_seen_updated_ms = last_since_ms;
     let mut any_rows = false;
     let mut completed = true;
-    let mut page = 1i32;
 
-    loop {
-        let Some(res) =
-            crate::services::fetch_groups_page(state, mission_id, page, 50, query_since_ms).await
-        else {
+    // Fetch page 1 first to learn total_pages and deliver initial rows immediately.
+    let Some(first_res) = crate::services::fetch_groups_page(
+        state,
+        mission_id,
+        1,
+        FOD_SYNC_PAGE_LIMIT,
+        query_since_ms,
+    )
+    .await
+    else {
+        return Ok(());
+    };
+
+    let total_pages = first_res
+        .pagination
+        .as_ref()
+        .map(|p| p.total_pages)
+        .unwrap_or(1)
+        .min(500);
+
+    if !first_res.groups.is_empty() {
+        any_rows = true;
+        if !apply_fod_groups_batch(state, first_res.groups, &mut max_seen_updated_ms).await? {
             completed = false;
-            break;
-        };
-
-        let total_pages = res.pagination.as_ref().map(|p| p.total_pages).unwrap_or(1);
-        let len = res.groups.len();
-        if len > 0 {
-            any_rows = true;
         }
+    }
 
-        for g in res.groups {
-            // Persist primary FOD metadata + JPEG frame FIRST so FodGroup is never visible without its Fod + frame.
-            if let Some(ref pf) = g.primary_fod {
-                crate::services::persist_primary_fod(state, pf).await;
-            }
+    // Fetch remaining pages in concurrent windows of FOD_SYNC_PAGE_CONCURRENCY
+    // so gRPC network I/O, JPEG disk writes, and SQLite commits run in batched parallel pipelines.
+    if total_pages > 1 {
+        let mut next_page = 2i32;
+        while next_page <= total_pages {
+            let end_page = (next_page + FOD_SYNC_PAGE_CONCURRENCY as i32 - 1).min(total_pages);
+            let pages: Vec<i32> = (next_page..=end_page).collect();
 
-            let gid = g.group_id as i32;
-            let st = crate::services::proto_group_status_str(g.status);
-            let biggest_fod = g.biggest_fod.as_deref();
-            let biggest_fod_size = g.biggest_fod_size.map(|s| s as i32);
-
-            let id = uuid::Uuid::new_v4().to_string();
-            let now = crate::services::now_naive();
-            let created = chrono::DateTime::from_timestamp_millis(g.created_at)
-                .map(|dt| dt.naive_utc())
-                .unwrap_or(now);
-            let row_updated_ms = g.updated_at;
-            if row_updated_ms > max_seen_updated_ms {
-                max_seen_updated_ms = row_updated_ms;
-            }
-
-            let group_mission_id = g.mission_id;
-            let incoming_ver = g.version;
-            let incoming_vv: std::collections::BTreeMap<String, i64> = g
-                .version_vector
-                .into_iter()
-                .filter(|(_, v)| *v > 0)
-                .collect();
-            let incoming_vv_str =
-                serde_json::to_string(&incoming_vv).unwrap_or_else(|_| "{}".to_string());
-            let incoming_decided_at = g.decided_at_ms;
-            let incoming_updated_by = g.updated_by.as_str();
-
-            let local: Option<FodGroup> = match sqlx::query_as::<_, FodGroup>(
-                r#"SELECT * FROM "FodGroup" WHERE "groupId" = $1 AND "missionId" = $2"#,
-            )
-            .bind(gid)
-            .bind(group_mission_id)
-            .fetch_optional(&state.db)
-            .await
-            {
-                Ok(opt) => opt,
-                Err(e) => {
-                    tracing::warn!("sync_fod check local group error: {e}");
-                    None
-                }
-            };
-
-            let mut should_emit = false;
-            match local {
-                None => {
-                    let insert_res = sqlx::query(
-                        r#"INSERT INTO "FodGroup" ("id","groupId","missionId","dirty","status","version","versionVector","decidedAtMs","updatedBy","biggestFodId","biggestFodSize","createdAt","updatedAt")
-                           VALUES ($1,$2,$3,false,$4,$5,$6,$7,$8,$9,$10,$11,$12)"#,
-                    )
-                    .bind(id)
-                    .bind(gid)
-                    .bind(group_mission_id)
-                    .bind(st)
-                    .bind(incoming_ver)
-                    .bind(&incoming_vv_str)
-                    .bind(incoming_decided_at)
-                    .bind(incoming_updated_by)
-                    .bind(biggest_fod)
-                    .bind(biggest_fod_size)
-                    .bind(created)
-                    .bind(now)
-                    .execute(&state.db)
+            let responses: Vec<Option<proto_defination::fod_group::FodGroupListResponse>> =
+                stream::iter(pages)
+                    .map(|p| async move {
+                        crate::services::fetch_groups_page(
+                            state,
+                            mission_id,
+                            p,
+                            FOD_SYNC_PAGE_LIMIT,
+                            query_since_ms,
+                        )
+                        .await
+                    })
+                    .buffered(FOD_SYNC_PAGE_CONCURRENCY)
+                    .collect()
                     .await;
 
-                    if let Err(e) = insert_res {
-                        tracing::warn!("sync_fod insert FodGroup {gid} error: {e}");
-                    } else {
-                        should_emit = true;
-                    }
-                }
-                Some(local_g) => {
-                    let local_ver = local_g.version.unwrap_or(0);
-                    let local_vv = parse_vv_str(local_g.version_vector.as_deref());
-                    let local_decided_at = local_g.decided_at_ms.unwrap_or(0);
-                    let local_updated_by = local_g.updated_by.as_deref().unwrap_or("");
-                    let local_dirty = local_g.dirty.unwrap_or(false);
-                    let local_status_str = local_g.status.to_string();
-                    let incoming_is_cleared = st == "CLEARED";
-
-                    if incoming_is_cleared {
-                        let _ = sqlx::query(
-                            r#"UPDATE "FodGroup"
-                               SET "status" = 'CLEARED',
-                                   "version" = $1,
-                                   "versionVector" = $5,
-                                   "decidedAtMs" = $6,
-                                   "updatedBy" = $7,
-                                   "dirty" = false,
-                                   "updatedAt" = $4
-                               WHERE "groupId" = $2 AND "missionId" = $3"#,
-                        )
-                        .bind(incoming_ver)
-                        .bind(gid)
-                        .bind(group_mission_id)
-                        .bind(now)
-                        .bind(&incoming_vv_str)
-                        .bind(incoming_decided_at)
-                        .bind(incoming_updated_by)
-                        .execute(&state.db)
-                        .await;
-
-                        if local_g.status != FodGroupStatus::Cleared {
-                            should_emit = true;
-                        }
-                    } else if local_g.status == FodGroupStatus::Cleared {
-                        // CLEARED is terminal; never downgrade a locally CLEARED group.
-                        if !local_dirty {
-                            let _ = sqlx::query(
-                                r#"UPDATE "FodGroup" SET "dirty" = true, "updatedAt" = $3 WHERE "groupId" = $1 AND "missionId" = $2"#,
-                            )
-                            .bind(gid)
-                            .bind(group_mission_id)
-                            .bind(now)
-                            .execute(&state.db)
-                            .await;
-                        }
-                    } else if local_dirty {
-                        // Local operator decision in progress; retain local until resolved with upstream.
-                    } else {
-                        let vv_order = if !incoming_vv.is_empty() || !local_vv.is_empty() {
-                            Some(compare_vv(&incoming_vv, &local_vv))
-                        } else {
-                            None
-                        };
-
-                        let take_incoming = match vv_order {
-                            Some(VvOrder::Greater) => true,
-                            Some(VvOrder::Less) => false,
-                            Some(VvOrder::Equal) => {
-                                local_status_str != st
-                                    && incoming_wins_concurrent(
-                                        st,
-                                        incoming_decided_at,
-                                        incoming_updated_by,
-                                        &local_status_str,
-                                        local_decided_at,
-                                        local_updated_by,
-                                    )
-                            }
-                            Some(VvOrder::Concurrent) => incoming_wins_concurrent(
-                                st,
-                                incoming_decided_at,
-                                incoming_updated_by,
-                                &local_status_str,
-                                local_decided_at,
-                                local_updated_by,
-                            ),
-                            None => {
-                                incoming_ver > local_ver
-                                    || (incoming_ver == local_ver && local_status_str != st)
-                            }
-                        };
-
-                        let local_ahead = matches!(vv_order, Some(VvOrder::Less))
-                            || (matches!(vv_order, Some(VvOrder::Concurrent)) && !take_incoming)
-                            || (vv_order.is_none() && local_ver > incoming_ver);
-
-                        let biggest_changed =
-                            biggest_fod.is_some() && local_g.biggest_fod_id.as_deref() != biggest_fod;
-
-                        if take_incoming || (biggest_changed && !local_ahead) {
-                            let final_st = if take_incoming { st } else { &local_status_str };
-                            let status_changed = local_status_str != final_st;
-                            let mark_dirty_for_merge = matches!(vv_order, Some(VvOrder::Concurrent));
-                            let _ = sqlx::query(
-                                r#"UPDATE "FodGroup" SET
-                                    "status" = $1,
-                                    "version" = $2,
-                                    "versionVector" = $8,
-                                    "decidedAtMs" = $9,
-                                    "updatedBy" = $10,
-                                    "dirty" = $11,
-                                    "biggestFodId" = COALESCE($3, "FodGroup"."biggestFodId"),
-                                    "biggestFodSize" = COALESCE($4, "FodGroup"."biggestFodSize"),
-                                    "updatedAt" = $7
-                                WHERE "groupId" = $5 AND "missionId" = $6"#,
-                            )
-                            .bind(final_st)
-                            .bind(incoming_ver)
-                            .bind(biggest_fod)
-                            .bind(biggest_fod_size)
-                            .bind(gid)
-                            .bind(group_mission_id)
-                            .bind(now)
-                            .bind(&incoming_vv_str)
-                            .bind(incoming_decided_at)
-                            .bind(incoming_updated_by)
-                            .bind(mark_dirty_for_merge)
-                            .execute(&state.db)
-                            .await;
-
-                            if status_changed {
-                                should_emit = true;
-                            }
-                        } else if local_ahead {
-                            // This desktop carries a newer or winning concurrent decision from another node
-                            // (e.g. Car -> Desktop -> ATC or ATC -> Desktop -> Car); mark dirty so resolveFodGroup pushes it!
-                            let _ = sqlx::query(
-                                r#"UPDATE "FodGroup" SET "dirty" = true, "updatedAt" = $3 WHERE "groupId" = $1 AND "missionId" = $2 AND COALESCE("dirty", false) = false"#,
-                            )
-                            .bind(gid)
-                            .bind(group_mission_id)
-                            .bind(now)
-                            .execute(&state.db)
-                            .await;
-                        }
+            let mut window_groups = Vec::new();
+            for res_opt in responses {
+                match res_opt {
+                    Some(res) => window_groups.extend(res.groups),
+                    None => {
+                        completed = false;
                     }
                 }
             }
 
-            if should_emit {
-                state.emit_gui(
-                    "update",
-                    &json!({
-                        "type": "fodGroup",
-                        "message": {
-                            "groupId": gid,
-                            "missionId": group_mission_id,
-                            "status": st
-                        }
-                    }),
-                );
+            if !window_groups.is_empty() {
+                any_rows = true;
+                if !apply_fod_groups_batch(state, window_groups, &mut max_seen_updated_ms).await? {
+                    completed = false;
+                }
             }
-        }
 
-        if page >= total_pages || len == 0 || page >= 500 {
-            break;
+            if !completed {
+                break;
+            }
+            next_page = end_page + 1;
         }
-        page += 1;
     }
 
     if completed {

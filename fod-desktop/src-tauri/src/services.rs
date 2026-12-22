@@ -395,30 +395,70 @@ pub async fn fetch_groups_page(
     }
 }
 
-/// Atomically persist a primary FOD's JPEG frame to disk (before DB upsert) and
-/// upsert its `"Fod"` row in local SQLite so metadata and frame are always ready together.
-pub async fn persist_primary_fod(
+/// Ensure a primary FOD's JPEG frame is atomically persisted on disk (from inline
+/// bytes or fetched from car-backend if missing). Returns `true` only when the
+/// complete JPEG is confirmed on disk (or the server explicitly flagged `frame_missing`).
+/// Pure disk/network I/O — safe to run concurrently.
+pub async fn ensure_primary_fod_image(
     state: &AppState,
     f: &proto_defination::fod::FodEntity,
-) {
+) -> bool {
     let m_str = f.mission_id.to_string();
     let g_str = f.group_id.to_string();
     if !f.frame_jpeg.is_empty() {
-        if let Err(e) = crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &f.frame_jpeg).await {
-            tracing::warn!("Failed to write primary FOD jpeg {}: {e}", f.id);
+        match crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &f.frame_jpeg).await {
+            Ok(_) => true,
+            Err(e) => {
+                tracing::warn!("Failed to write primary FOD jpeg {}: {e}", f.id);
+                false
+            }
         }
-    } else if !f.frame_missing && !f.image_sha256.is_empty() {
+    } else if f.frame_missing {
+        true
+    } else if !f.image_sha256.is_empty() {
         let img_file = std::path::Path::new("fod-images/mission")
             .join(&m_str)
             .join(&g_str)
             .join(format!("{}.jpg", f.id));
-        if !img_file.exists() {
-            if let Some(bytes) = fetch_image_from_car(state, &f.image_sha256, false).await {
-                let _ = crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &bytes).await;
+        if tokio::fs::metadata(&img_file)
+            .await
+            .map(|m| m.len() > 0)
+            .unwrap_or(false)
+        {
+            return true;
+        }
+        if let Some(bytes) = fetch_image_from_car(state, &f.image_sha256, false).await {
+            if !bytes.is_empty() {
+                return crate::imagewriter::write_fod_jpeg(&m_str, &g_str, &f.id, &bytes)
+                    .await
+                    .is_ok();
             }
         }
+        tracing::warn!(
+            "Deferring FOD {} (mission {}, group {}): image not yet available",
+            f.id,
+            f.mission_id,
+            f.group_id
+        );
+        false
+    } else {
+        tracing::warn!(
+            "Deferring FOD {} (mission {}, group {}): missing frame_jpeg and image_sha256",
+            f.id,
+            f.mission_id,
+            f.group_id
+        );
+        false
     }
+}
 
+/// Upsert a primary FOD row using any SQLite executor (pool or transaction).
+pub async fn upsert_primary_fod_exec<'e, E>(
+    executor: E,
+    f: &proto_defination::fod::FodEntity,
+) where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     let now = now_naive();
     let lat = f.location.as_ref().map(|l| l.lat).unwrap_or(0.0);
     let lon = f.location.as_ref().map(|l| l.lon).unwrap_or(0.0);
@@ -456,12 +496,26 @@ pub async fn persist_primary_fod(
     .bind(ts)
     .bind(created)
     .bind(now)
-    .execute(&state.db)
+    .execute(executor)
     .await;
 
     if let Err(e) = res {
         tracing::warn!("persist_primary_fod upsert FOD {} failed: {e}", f.id);
     }
+}
+
+/// Atomically persist a primary FOD's JPEG frame to disk (before DB upsert) and
+/// upsert its `"Fod"` row in local SQLite so metadata and frame are always ready together.
+/// Returns `false` and skips DB upsert if the image could not be persisted.
+pub async fn persist_primary_fod(
+    state: &AppState,
+    f: &proto_defination::fod::FodEntity,
+) -> bool {
+    if !ensure_primary_fod_image(state, f).await {
+        return false;
+    }
+    upsert_primary_fod_exec(&state.db, f).await;
+    true
 }
 
 async fn connect_fod_client(state: &AppState) -> Option<proto_defination::fod::fod_service_client::FodServiceClient<tonic::transport::Channel>> {

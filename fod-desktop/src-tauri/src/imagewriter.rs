@@ -36,6 +36,10 @@ pub async fn write_fod_jpeg(
     validate_segment(group_seg, "group")?;
     validate_segment(fod_seg, "fod")?;
 
+    if bytes.is_empty() {
+        anyhow::bail!("Refusing to write empty JPEG for {fod_seg}");
+    }
+
     let save_path = format!("/mission/{mission_seg}/{group_seg}/{fod_seg}.jpg");
     let dir = std::path::Path::new("./fod-images/mission")
         .join(mission_seg)
@@ -44,8 +48,12 @@ pub async fn write_fod_jpeg(
         .await
         .with_context(|| format!("Failed to write image file (mkdir {})", dir.display()))?;
     let file = dir.join(format!("{fod_seg}.jpg"));
-    tokio::fs::write(&file, bytes)
+    let tmp_file = dir.join(format!("{fod_seg}.jpg.tmp"));
+    tokio::fs::write(&tmp_file, bytes)
         .await
-        .with_context(|| format!("Failed to write image file ({})", file.display()))?;
+        .with_context(|| format!("Failed to write temp image file ({})", tmp_file.display()))?;
+    tokio::fs::rename(&tmp_file, &file)
+        .await
+        .with_context(|| format!("Failed to atomically publish image file ({})", file.display()))?;
     Ok(save_path)
 }

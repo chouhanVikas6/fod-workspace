@@ -100,7 +100,14 @@ async fn handle_group(state: &AppState, g: FodGroupEntity) -> anyhow::Result<()>
     // Persist bundled primary FOD metadata + JPEG frame FIRST before inserting/updating FodGroup
     // so downstream SQLite readers never see a FodGroup without its Fod + JPEG already ready.
     if let Some(ref pf) = g.primary_fod {
-        crate::services::persist_primary_fod(state, pf).await;
+        if !crate::services::persist_primary_fod(state, pf).await {
+            tracing::debug!(
+                "group_stream: deferring group {} (mission {}) until primary FOD image is ready",
+                g.group_id,
+                g.mission_id
+            );
+            return Ok(());
+        }
     }
 
     let id = uuid::Uuid::new_v4().to_string();
