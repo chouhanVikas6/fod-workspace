@@ -1,0 +1,31 @@
+network:
+  version: 2
+  renderer: NetworkManager
+  ethernets:
+    # 1. Main Ethernet with static IP + gateway + DNS
+    eth0:
+      dhcp4: false
+      addresses:
+        - 192.168.1.50/24
+      routes:
+        - to: default
+          via: 192.168.1.1
+      nameservers:
+        addresses:
+          - 8.8.8.8
+          - 1.1.1.1
+
+    # 2. Dedicated local Ethernet (e.g., GigE camera / sensor) with jumbo frames and no gateway
+    enp3s0:
+      dhcp4: false
+      mtu: 9000
+      addresses:
+        - 192.168.10.10/24
+
+  # 3. Wi-Fi interface with DHCP
+  wifis:
+    wlan0:
+      dhcp4: true
+      access-points:
+        "MyWiFiName":
+          password: "MySecretPassword"

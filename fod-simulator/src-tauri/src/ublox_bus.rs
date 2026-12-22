@@ -5,9 +5,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{watch, RwLock};
 
+#[cfg(unix)]
 pub const VIRTUAL_BASE_PORT: &str = "/tmp/zoid-rtk-base";
+#[cfg(unix)]
 pub const VIRTUAL_ROVER_PORT: &str = "/tmp/zoid-rtk-rover";
+#[cfg(unix)]
 pub const VIRTUAL_TABLET_PORT: &str = "/tmp/zoid-rtk-tablet";
+
+#[cfg(not(unix))]
+pub const VIRTUAL_BASE_PORT: &str = "COM14";
+#[cfg(not(unix))]
+pub const VIRTUAL_ROVER_PORT: &str = "COM10";
+#[cfg(not(unix))]
+pub const VIRTUAL_TABLET_PORT: &str = "COM12";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -405,6 +415,72 @@ unsafe fn set_raw_termios(fd: libc::c_int) {
 }
 
 // ---------------------------------------------------------------------------
+// Windows com0com Virtual Serial Port
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+struct VirtualSerialPort {
+    port: std::sync::Mutex<Box<dyn serialport::SerialPort>>,
+    symlink_path: String,
+    slave_target: String,
+}
+
+#[cfg(windows)]
+impl VirtualSerialPort {
+    fn resolve_port_name(default_name: &str) -> String {
+        let env_key = match default_name {
+            "COM14" => "ZOID_SIM_BASE_PORT",
+            "COM10" => "ZOID_SIM_ROVER_PORT",
+            "COM12" => "ZOID_SIM_TABLET_PORT",
+            _ => "",
+        };
+        if !env_key.is_empty() {
+            if let Ok(val) = std::env::var(env_key) {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.to_string();
+                }
+            }
+        }
+        default_name.to_string()
+    }
+
+    fn create(default_port_name: &str) -> Result<Self, String> {
+        let port_name = Self::resolve_port_name(default_port_name);
+        let port = serialport::new(&port_name, 115_200)
+            .timeout(Duration::from_millis(1))
+            .open()
+            .map_err(|e| {
+                format!(
+                    "Failed to open Windows COM port '{port_name}' (ensure com0com pair exists): {e}"
+                )
+            })?;
+        Ok(Self {
+            port: std::sync::Mutex::new(port),
+            symlink_path: port_name.clone(),
+            slave_target: format!("com0com:{port_name}"),
+        })
+    }
+
+    fn write_nonblocking(&self, data: &[u8]) {
+        if let Ok(mut guard) = self.port.lock() {
+            let _ = std::io::Write::write_all(&mut **guard, data);
+        }
+    }
+
+    fn read_nonblocking(&self, buf: &mut [u8]) -> usize {
+        if let Ok(mut guard) = self.port.lock() {
+            match std::io::Read::read(&mut **guard, buf) {
+                Ok(n) => n,
+                Err(_) => 0,
+            }
+        } else {
+            0
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // UBX, RTCM3, and NMEA-0183 Protocol Encoders
 // ---------------------------------------------------------------------------
 
@@ -792,16 +868,16 @@ impl UbloxBusManager {
         let shutdown_rx = self.shutdown_tx.subscribe();
 
         tauri::async_runtime::spawn(async move {
-            #[cfg(unix)]
-            run_unix_bus_loop(cfg_arc, status_arc, live_fix_rx, shutdown_rx).await;
+            #[cfg(any(unix, windows))]
+            run_bus_loop(cfg_arc, status_arc, live_fix_rx, shutdown_rx).await;
 
-            #[cfg(not(unix))]
+            #[cfg(not(any(unix, windows)))]
             {
                 let _ = (cfg_arc, live_fix_rx, shutdown_rx);
                 let mut st = status_arc.write().await;
                 st.running = false;
                 st.error = Some(
-                    "Virtual PTY serial bus is supported on Linux/Unix (use com0com on Windows)"
+                    "Virtual serial bus is supported on Linux/Unix (PTY) and Windows (com0com)"
                         .to_string(),
                 );
             }
@@ -809,8 +885,8 @@ impl UbloxBusManager {
     }
 }
 
-#[cfg(unix)]
-async fn run_unix_bus_loop(
+#[cfg(any(unix, windows))]
+async fn run_bus_loop(
     cfg_arc: Arc<RwLock<GpsBusConfig>>,
     status_arc: Arc<RwLock<GpsBusStatus>>,
     live_fix_rx: watch::Receiver<LiveVehicleFix>,

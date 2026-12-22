@@ -1,0 +1,86 @@
+syntax = "proto3";
+package vision.stream.v1;
+
+// Streaming vision output service.
+// Exposes live FOD detections & pipeline health to downstream consumers
+// (and maps 1:1 to zoid.ingest.Detection for forwarding into fod-backend-car).
+service VisionStreamService {
+    // Server-streaming RPC delivering localized, classified detections in real time.
+    rpc SubscribeDetections (SubscribeRequest) returns (stream DetectionBatchMessage);
+
+    // Unary health / metrics snapshot.
+    rpc GetHealth (HealthRequest) returns (HealthResponse);
+}
+
+message SubscribeRequest {
+    string subscriber_id = 1;
+    // Empty = all cameras; otherwise filter to specific camera IDs.
+    repeated string camera_ids = 2;
+    bool include_crop_jpeg = 3;
+    float min_confidence = 4;
+}
+
+message BoundingBox2D {
+    float x = 1;      // top-left x (pixels)
+    float y = 2;      // top-left y (pixels)
+    float width = 3;  // box width (pixels)
+    float height = 4; // box height (pixels)
+}
+
+message WorldPoint3D {
+    double x_m = 1;   // vehicle/local X forward (meters)
+    double y_m = 2;   // vehicle/local Y left/right (meters)
+    double z_m = 3;   // height above ground plane (meters)
+    double lat = 4;   // WGS84 latitude (degrees)
+    double lon = 5;   // WGS84 longitude (degrees)
+    double sd_m = 6;  // estimated horizontal uncertainty (meters)
+}
+
+message DetectionMessage {
+    string uid = 1;
+    string cam_id = 2;
+    string sysid = 3;
+    uint64 frame_id = 4;
+    int64 captured_at_ns = 5; // PTP hardware timestamp (ns)
+    int64 captured_at_ms = 6; // Epoch ms (matches zoid.ingest.Detection)
+
+    BoundingBox2D bbox = 7;
+    int32 class_id = 8;
+    string class_name = 9;
+    float det_confidence = 10;
+    float cls_confidence = 11;
+
+    WorldPoint3D location = 12;
+    double size_m = 13;       // estimated physical diameter/extent (meters)
+    double velocity_mps = 14; // vehicle speed at capture time (m/s)
+    bytes crop_jpeg = 15;     // optional JPEG-encoded ROI crop
+}
+
+message DetectionBatchMessage {
+    string producer_id = 1;
+    uint64 batch_seq = 2;
+    int64 emitted_at_ms = 3;
+    repeated DetectionMessage detections = 4;
+}
+
+message HealthRequest {}
+
+message CameraStatsMessage {
+    string cam_id = 1;
+    bool connected = 2;
+    double capture_fps = 3;
+    uint64 frames_captured = 4;
+    uint64 frames_dropped = 5;
+    uint64 detections_emitted = 6;
+}
+
+message HealthResponse {
+    string service_id = 1;
+    int64 uptime_ms = 2;
+    double avg_preprocess_ms = 3;
+    double avg_inference_ms = 4;
+    double avg_localize_ms = 5;
+    double avg_e2e_ms = 6;
+    uint64 active_subscribers = 7;
+    repeated CameraStatsMessage cameras = 8;
+}
