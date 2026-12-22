@@ -995,7 +995,7 @@ pub async fn sync_fod(state: &AppState, mission_id: i64) -> anyhow::Result<()> {
         .as_ref()
         .map(|p| p.total_pages)
         .unwrap_or(1)
-        .min(500);
+        .max(1);
 
     if !first_res.groups.is_empty() {
         any_rows = true;

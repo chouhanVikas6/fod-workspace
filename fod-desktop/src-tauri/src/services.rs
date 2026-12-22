@@ -967,7 +967,7 @@ pub async fn call_car_grpc(
                 }
                 all_groups.push(proto_fod_group_to_json(&g));
             }
-            if page >= total_pages || len == 0 || page >= 500 {
+            if page >= total_pages || len == 0 {
                 break;
             }
             page += 1;
